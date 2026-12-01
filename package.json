@@ -1,0 +1,15 @@
+{
+  "name": "pocket-oracle",
+  "version": "1.0.0",
+  "description": "Turn an old Android phone into a context-aware second screen for your Windows laptop: Claude Code usage, laptop vitals, now playing and volume.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.15"
+  },
+  "os": ["win32"],
+  "license": "MIT",
+  "private": false
+}

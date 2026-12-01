@@ -1,0 +1,76 @@
+# Pocket Oracle
+
+Turn an old Android phone into a **context-aware second screen** for your Windows laptop.
+The phone sits in portrait, plugged in over USB, and shows what matters right now:
+
+| Screen | When it appears | What it shows |
+|---|---|---|
+| **Dev** (default) | any normal app in front | Claude Code **5-hour** and **weekly** usage as rings, time until reset, a pace projection, git branch of your latest project, laptop battery / CPU / memory |
+| **Media** | a music app, or a browser that is playing something (YouTube...) | track, artist, progress, **play / pause / next / previous**, **volume slider + mute**, usage numbers |
+| **Idle** | 2 minutes without input, or the screen is locked | a big clock and the two usage rings |
+
+Tap a usage card for details (per-model limits, token activity), tap the clock to pin or release a screen,
+tap CPU or Memory to open Task Manager on the laptop.
+
+<p align="center">
+  <img src="docs/dev.png" width="30%" alt="Dev screen: usage rings and laptop vitals">
+  <img src="docs/media.png" width="30%" alt="Media screen: now playing, controls, volume">
+  <img src="docs/idle.png" width="30%" alt="Idle screen: big clock and usage rings">
+</p>
+
+Try the UI without any setup: open `index.html?demo=1&mode=dev` (or `media` / `idle`) in a browser. It uses fake sample data.
+
+> **Heads up**
+> - Usage comes from an **undocumented** Anthropic endpoint (`/api/oauth/usage`). It can change or disappear, and it
+>   rate-limits (HTTP 429); the panel backs off and shows the last reading as "stale".
+> - Windows only (foreground app, idle time, media session, volume and battery use Windows APIs).
+> - Not affiliated with Anthropic.
+
+## Requirements
+
+- Windows 10/11, **Node.js 18.15+**
+- An Android phone with Chrome, a USB cable, and [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) (`adb`) on your `PATH`
+- Claude Code logged in on the laptop (`claude auth login`) so a token exists in `%USERPROFILE%\.claude\.credentials.json`
+
+## Setup
+
+1. On the phone: enable **Developer options**, then **USB debugging** and **Stay awake**. Keep brightness low.
+2. Plug the phone into the laptop and accept the "Allow USB debugging" prompt. `adb devices` should list it as `device`.
+3. Clone this repo.
+4. Test the server on its own: `node server.js`, then open <http://localhost:8080> on the laptop.
+5. Run `powershell -ExecutionPolicy Bypass -File start.ps1`. It starts the server, forwards the port over USB,
+   locks the phone to portrait and opens the page in Chrome on the phone. Tap the screen once for fullscreen.
+6. Optional, run at login: put a shortcut to `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<path>\start.ps1"` in `shell:startup`.
+
+`start.ps1` starts the server first, so the panel works on the laptop even if `adb` is missing or hangs. It re-applies the
+USB port forward every 10 seconds and redoes the phone setup whenever the phone reconnects.
+
+## How it works
+
+```
+phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  <-- every 60 s -->  api.anthropic.com
+                                               |
+                                               +-- ctx-helper.ps1  foreground app, idle time, now playing, volume
+                                               +-- git, battery, CPU, memory, transcript token stats (local files)
+```
+
+- `server.js` - zero-dependency Node server. Polls usage every 60 s, caches the last good reading on disk, serves the page and a small JSON API.
+- `index.html` - the whole UI (portrait only, plain HTML / CSS / JS).
+- `ctx-helper.ps1` - persistent PowerShell helper. Reads the **app name only** (never window titles), idle seconds, the Windows media session and the master volume. Applies volume commands.
+- `mediakey.ps1` - presses play / pause / next / previous.
+- `start.ps1` - launcher and phone-link keeper.
+- `docs/` - screenshots used in this README (rendered from demo mode).
+
+## Security notes
+
+- The server binds to `127.0.0.1` only; the phone reaches it through `adb reverse`, nothing is exposed to your network.
+- Your Claude token is read from the local credentials file (or `CLAUDE_CODE_OAUTH_TOKEN`), is only sent to `api.anthropic.com`, and is never logged. If it has expired the panel shows "re-login Claude Code"; it never refreshes tokens itself.
+- Actions the phone can trigger are a fixed list: open Task Manager, media keys, and volume (set 0-100 / up / down / mute). Each needs a custom `X-Panel` header, so other websites in your browser cannot trigger them.
+
+## Configuration
+
+Environment variables: `PORT` (8080), `POLL_MS` (60000), `CLAUDE_DIR` (`~/.claude`), `USAGE_API_URL` (to test against a stub), `CLAUDE_CODE_OAUTH_TOKEN` (overrides the credentials file).
+
+## License
+
+MIT

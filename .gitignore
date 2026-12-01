@@ -1,0 +1,7 @@
+# runtime state: your real usage numbers and transient helper commands
+.last-usage.json
+.vol-cmd.json
+# old landscape layout explorations
+mockups/
+node_modules/
+*.log

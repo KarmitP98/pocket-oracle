@@ -1,0 +1,414 @@
+'use strict';
+// Usage panel server. No deps. Binds 127.0.0.1 only.
+const http = require('http');
+const https = require('https');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { URL } = require('url');
+const { execFile } = require('child_process');
+
+const PORT = Number(process.env.PORT || 8080);
+const API_URL = process.env.USAGE_API_URL || 'https://api.anthropic.com/api/oauth/usage';
+const POLL_MS = Number(process.env.POLL_MS || 60000);
+const STALE_MS = 3 * POLL_MS;
+const CLAUDE_DIR = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
+const CRED_PATH = path.join(CLAUDE_DIR, '.credentials.json');
+
+// state: ok | relogin | error | nodata
+let cache = {
+  fiveHour: null, sevenDay: null,
+  resets: { fiveHour: null, sevenDay: null },
+  fetchedAt: null, state: 'nodata', lastActivity: null, project: null, message: 'starting',
+  breakdown: [], models: [], eta: { fiveHour: { status: 'unknown', ms: null }, sevenDay: { status: 'unknown', ms: null } },
+};
+let lastAttemptOk = false;
+let backoffMs = 0;
+const LAST_FILE = path.join(__dirname, '.last-usage.json');
+try { // load previous reading; shown as stale until a fresh poll succeeds (lastAttemptOk stays false)
+  const j = JSON.parse(fs.readFileSync(LAST_FILE, 'utf8'));
+  if (j && j.fetchedAt) Object.assign(cache, j, { state: 'error', message: 'waiting for first poll' });
+} catch (_) {}
+
+function readToken() {
+  if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return { token: process.env.CLAUDE_CODE_OAUTH_TOKEN };
+  let j;
+  try { j = JSON.parse(fs.readFileSync(CRED_PATH, 'utf8')); }
+  catch (e) { return { error: 'cannot read ' + CRED_PATH }; }
+  const o = j && j.claudeAiOauth;
+  if (!o || !o.accessToken) return { error: 'no claudeAiOauth.accessToken' };
+  if (o.expiresAt && o.expiresAt < Date.now()) return { expired: true };
+  return { token: o.accessToken };
+}
+
+function fetchUsage(token) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(API_URL);
+    const lib = u.protocol === 'http:' ? http : https;
+    const req = lib.request(u, {
+      method: 'GET',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'anthropic-beta': 'oauth-2025-04-20',
+        Accept: 'application/json',
+      },
+      timeout: 15000,
+    }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; if (body.length > 1e6) req.destroy(); });
+      res.on('end', () => resolve({ status: res.statusCode, body, retryAfter: Number(res.headers['retry-after']) || 0 }));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function pick(w) {
+  if (!w || typeof w.utilization !== 'number') return { u: null, r: null };
+  return { u: Math.max(0, Math.min(100, w.utilization)), r: w.resets_at || null };
+}
+
+function projectOf(file) {
+  // project = basename of first "cwd" in the transcript head
+  try {
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(32768);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    const m = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(buf.toString('utf8', 0, n));
+    if (!m) return null;
+    return JSON.parse('"' + m[1] + '"'); // full cwd
+  } catch (_) { return null; }
+}
+const baseName = (p) => (p ? p.split(/[\\/]/).filter(Boolean).pop() || null : null);
+
+function newestActivity() {
+  // newest mtime of any *.jsonl under ~/.claude/projects (one level of subdirs)
+  const root = path.join(CLAUDE_DIR, 'projects');
+  let best = 0, bestFile = null;
+  try {
+    for (const d of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      const dir = path.join(root, d.name);
+      for (const f of fs.readdirSync(dir)) {
+        if (!f.endsWith('.jsonl')) continue;
+        try {
+          const p = path.join(dir, f), m = fs.statSync(p).mtimeMs;
+          if (m > best) { best = m; bestFile = p; }
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  if (!best) return { iso: null, project: null, cwd: null };
+  const cwd = projectOf(bestFile);
+  return { iso: new Date(best).toISOString(), project: baseName(cwd), cwd };
+}
+
+// ---- context: foreground app, idle time, now-playing (persistent helper) + git status ----
+let projectCwd = null;
+let ctx = { app: null, locked: false, idleSec: 0, media: null, vol: null, t: 0 };
+const VOL_CMD_FILE = path.join(__dirname, '.vol-cmd.json'); // server drops a command here, the helper applies it
+function sendVolume(body) {
+  // strict whitelist: set <0-100> | up | down | mute
+  let c = null;
+  if (body && body.action === 'set' && Number.isInteger(body.level) && body.level >= 0 && body.level <= 100) c = { action: 'set', level: body.level };
+  else if (body && ['up', 'down', 'mute'].includes(body.action)) c = { action: body.action };
+  if (!c) return false;
+  try { fs.writeFileSync(VOL_CMD_FILE, JSON.stringify(c)); return true; } catch (_) { return false; }
+}
+const { spawn } = require('child_process');
+
+function startHelper() {
+  const ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(__dirname, 'ctx-helper.ps1'), '-ParentPid', String(process.pid), '-CmdFile', VOL_CMD_FILE], { windowsHide: true });
+  let buf = '';
+  ps.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      try { const j = JSON.parse(line); ctx = { app: j.app || null, locked: !!j.locked, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() }; } catch (_) {}
+    }
+  });
+  ps.on('exit', () => setTimeout(startHelper, 5000)); // restart if it dies
+  ps.on('error', () => {});
+}
+
+let gitCache = { t: 0, cwd: null, v: null };
+function gitStatus(cwd) {
+  return new Promise((resolve) => {
+    if (!cwd) return resolve(null);
+    if (gitCache.cwd === cwd && Date.now() - gitCache.t < 10000) return resolve(gitCache.v);
+    execFile('git', ['-C', cwd, 'status', '--porcelain=v2', '--branch'], { timeout: 4000, windowsHide: true }, (err, out) => {
+      let v = null;
+      if (!err) {
+        v = { branch: null, dirty: 0, ahead: 0, behind: 0 };
+        for (const l of out.split('\n')) {
+          if (l.startsWith('# branch.head ')) v.branch = l.slice(14).trim();
+          else if (l.startsWith('# branch.ab ')) { const m = /\+(\d+) -(\d+)/.exec(l); if (m) { v.ahead = +m[1]; v.behind = +m[2]; } }
+          else if (l && l[0] !== '#') v.dirty++;
+        }
+      }
+      gitCache = { t: Date.now(), cwd, v }; resolve(v);
+    });
+  });
+}
+
+function mediaKey(action) {
+  if (!['playpause', 'next', 'prev'].includes(action)) return false;
+  execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'mediakey.ps1'), '-Action', action],
+    { windowsHide: true, timeout: 8000 }, () => {});
+  return true;
+}
+
+// ---- activity: per-model token/message tallies from transcripts (incremental) ----
+const scanState = new Map(); // file -> { pos, recs: Map(messageId -> rec) }
+let activity = { today: null, week: null, byModel: [] };
+const dayKey = (d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+
+function readNew(file, st) {
+  let size;
+  try { size = fs.statSync(file).size; } catch (_) { return; }
+  if (size < st.pos) { st.pos = 0; st.recs.clear(); } // file replaced
+  if (size === st.pos) return;
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(size - st.pos);
+    fs.readSync(fd, buf, 0, buf.length, st.pos);
+    const lastNl = buf.lastIndexOf(10);
+    if (lastNl < 0) return; // no complete line yet
+    const text = buf.toString('utf8', 0, lastNl + 1);
+    st.pos += lastNl + 1;
+    for (const line of text.split('\n')) {
+      if (!line || line.indexOf('"usage"') < 0) continue;
+      let j; try { j = JSON.parse(line); } catch (_) { continue; }
+      const m = j.message;
+      if (j.type !== 'assistant' || !m || !m.usage || !m.model || m.model[0] === '<') continue;
+      const u = m.usage, id = m.id || j.uuid;
+      const prev = st.recs.get(id);
+      const out = u.output_tokens || 0;
+      if (prev && prev.out > out) continue; // keep the fullest snapshot of a streamed message
+      st.recs.set(id, {
+        ts: Date.parse(j.timestamp), model: m.model, sid: j.sessionId, cwd: j.cwd,
+        inp: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+        out, cache: u.cache_read_input_tokens || 0,
+      });
+    }
+  } finally { fs.closeSync(fd); }
+}
+
+function scanActivity() {
+  const root = path.join(CLAUDE_DIR, 'projects'), now = new Date();
+  const todayKey = dayKey(now);
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+  try {
+    for (const d of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      const dir = path.join(root, d.name);
+      for (const f of fs.readdirSync(dir)) {
+        if (!f.endsWith('.jsonl')) continue;
+        const p = path.join(dir, f);
+        try { if (fs.statSync(p).mtimeMs < weekStart) continue; } catch (_) { continue; }
+        let st = scanState.get(p);
+        if (!st) { st = { pos: 0, recs: new Map() }; scanState.set(p, st); }
+        readNew(p, st);
+      }
+    }
+  } catch (_) {}
+  const mk = () => ({ msgs: 0, out: 0, inp: 0, cache: 0, sessions: new Set(), projects: {} });
+  const today = mk(), week = mk(), models = {};
+  for (const st of scanState.values()) for (const r of st.recs.values()) {
+    if (!(r.ts >= weekStart)) continue;
+    const isToday = dayKey(new Date(r.ts)) === todayKey;
+    const mm = models[r.model] || (models[r.model] = { model: r.model, todayMsgs: 0, todayOut: 0, weekMsgs: 0, weekOut: 0 });
+    for (const [agg, on] of [[week, true], [today, isToday]]) {
+      if (!on) continue;
+      agg.msgs++; agg.out += r.out; agg.inp += r.inp; agg.cache += r.cache;
+      if (r.sid) agg.sessions.add(r.sid);
+      const pn = r.cwd ? r.cwd.split(/[\\/]/).filter(Boolean).pop() : null;
+      if (pn) agg.projects[pn] = (agg.projects[pn] || 0) + 1;
+    }
+    mm.weekMsgs++; mm.weekOut += r.out;
+    if (isToday) { mm.todayMsgs++; mm.todayOut += r.out; }
+  }
+  const fin = (a) => ({
+    msgs: a.msgs, out: a.out, inp: a.inp, cache: a.cache, sessions: a.sessions.size,
+    projects: Object.entries(a.projects).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([name, msgs]) => ({ name, msgs })),
+  });
+  activity = { today: fin(today), week: fin(week), byModel: Object.values(models).sort((a, b) => b.weekMsgs - a.weekMsgs) };
+}
+
+// ---- laptop stats (on demand) ----
+let prevCpu = null, batteryCache = { t: 0, v: null };
+const cpuSnap = () => os.cpus().reduce((a, c) => {
+  const t = c.times; a.idle += t.idle; a.total += t.user + t.nice + t.sys + t.idle + t.irq; return a;
+}, { idle: 0, total: 0 });
+
+function battery() {
+  return new Promise((resolve) => {
+    if (Date.now() - batteryCache.t < 20000) return resolve(batteryCache.v);
+    execFile('powershell.exe', ['-NoProfile', '-Command',
+      'Get-CimInstance Win32_Battery | Select-Object EstimatedChargeRemaining,BatteryStatus | ConvertTo-Json -Compress'],
+      { timeout: 8000, windowsHide: true }, (err, out) => {
+        let v = null;
+        try {
+          const b = JSON.parse(out);
+          if (b && typeof b.EstimatedChargeRemaining === 'number')
+            v = { pct: b.EstimatedChargeRemaining, charging: [2, 6, 7, 8, 9, 11].includes(b.BatteryStatus) };
+        } catch (_) {}
+        batteryCache = { t: Date.now(), v }; resolve(v);
+      });
+  });
+}
+
+async function laptopStats() {
+  const a = prevCpu || cpuSnap();
+  if (!prevCpu) await new Promise((r) => setTimeout(r, 500));
+  const b = cpuSnap(); prevCpu = b;
+  const dt = b.total - a.total, di = b.idle - a.idle;
+  return {
+    cpu: dt > 0 ? Math.round((1 - di / dt) * 100) : null,
+    mem: { total: os.totalmem(), free: os.freemem() },
+    uptime: os.uptime(), battery: await battery(),
+  };
+}
+
+// ---- time-to-limit estimate: slope of utilization over recent samples ----
+const hist = []; // { t, f, s, fw, sw }  (fw/sw = window id, minute-rounded reset time)
+const HIST_MS = 6 * 3600e3;
+const winId = (iso) => (iso ? Math.round(Date.parse(iso) / 60000) : null);
+
+function computeEta(key, wkey, lookbackMs, cur, resetIso) {
+  if (cur == null || !resetIso) return { status: 'unknown', ms: null };
+  const now = Date.now(), wid = winId(resetIso);
+  const pts = hist.filter((h) => h[wkey] === wid && now - h.t <= lookbackMs && h[key] != null);
+  if (pts.length < 2) return { status: 'unknown', ms: null };
+  const dt = now - pts[0].t, dv = cur - pts[0][key];
+  if (dt < 5 * 60000) return { status: 'unknown', ms: null };
+  if (dv <= 0) return { status: 'safe', ms: null };
+  const ms = (100 - cur) / (dv / dt);
+  if (now + ms >= Date.parse(resetIso)) return { status: 'safe', ms: null };
+  return { status: 'hit', ms: Math.round(ms) };
+}
+
+async function poll() {
+  const act = newestActivity();
+  cache.lastActivity = act.iso; cache.project = act.project; projectCwd = act.cwd;
+  const t = readToken();
+  if (t.expired) { cache.state = 'relogin'; cache.message = 'token expired'; lastAttemptOk = false; return; }
+  if (!t.token) { cache.state = 'error'; cache.message = t.error; lastAttemptOk = false; return; }
+  try {
+    const r = await fetchUsage(t.token);
+    if (r.status === 401 || r.status === 403) {
+      cache.state = 'relogin'; cache.message = 'HTTP ' + r.status; lastAttemptOk = false; return;
+    }
+    if (r.status === 429) {
+      // rate limited: back off (honour Retry-After, else double up to 5 min); keep last good values
+      backoffMs = Math.min(Math.max(r.retryAfter * 1000, (backoffMs || POLL_MS) * 2), 300000);
+      cache.state = 'error'; cache.message = 'HTTP 429 (backing off ' + Math.round(backoffMs / 1000) + 's)';
+      lastAttemptOk = false; return;
+    }
+    if (r.status !== 200) { cache.state = 'error'; cache.message = 'HTTP ' + r.status; lastAttemptOk = false; return; }
+    const j = JSON.parse(r.body);
+    const f = pick(j.five_hour), s = pick(j.seven_day);
+    if (f.u === null && s.u === null) { cache.state = 'nodata'; cache.message = 'no usage fields'; lastAttemptOk = false; return; }
+    cache.fiveHour = f.u; cache.sevenDay = s.u;
+    cache.resets = { fiveHour: f.r, sevenDay: s.r };
+    cache.fetchedAt = new Date().toISOString();
+    const rows = (j.seven_day_breakdown && j.seven_day_breakdown.rows) || [];
+    cache.breakdown = rows
+      .filter((x) => typeof x.percent_of_limit === 'number')
+      .map((x) => ({ name: x.display_name || x.key, pct: x.percent_of_limit }));
+    cache.models = [['seven_day_opus', 'Opus'], ['seven_day_sonnet', 'Sonnet'], ['seven_day_cowork', 'Cowork'], ['seven_day_oauth_apps', 'OAuth apps']]
+      .map(([k, name]) => { const w = pick(j[k]); return w.u === null ? null : { name, pct: w.u, reset: w.r }; })
+      .filter(Boolean);
+    const now = Date.now();
+    hist.push({ t: now, f: f.u, s: s.u, fw: winId(f.r), sw: winId(s.r) });
+    while (hist.length && now - hist[0].t > HIST_MS) hist.shift();
+    cache.eta = {
+      fiveHour: computeEta('f', 'fw', 45 * 60000, f.u, f.r),
+      sevenDay: computeEta('s', 'sw', 6 * 3600e3, s.u, s.r),
+    };
+    cache.state = 'ok'; cache.message = ''; lastAttemptOk = true; backoffMs = 0;
+    try { // remember last good reading so a restart doesn't blank the panel (numbers only, no token)
+      fs.writeFileSync(LAST_FILE, JSON.stringify({ fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
+        fetchedAt: cache.fetchedAt, breakdown: cache.breakdown, models: cache.models, eta: cache.eta }));
+    } catch (_) {}
+  } catch (e) {
+    cache.state = 'error'; cache.message = String(e.message || e); lastAttemptOk = false;
+  }
+}
+
+const indexPath = path.join(__dirname, 'index.html');
+const server = http.createServer((req, res) => {
+  const p = req.url.split('?')[0];
+  if (req.method === 'POST' && p === '/open-taskmgr') {
+    // Fixed action, no input used. Custom header forces a CORS preflight, so other websites can't trigger it.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    execFile('cmd.exe', ['/c', 'start', '', 'taskmgr.exe'], { windowsHide: true }, () => {});
+    res.writeHead(204).end();
+    return;
+  }
+  if (req.method === 'POST' && p === '/volume') {
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 200) req.destroy(); });
+    req.on('end', () => {
+      let b = null; try { b = JSON.parse(body); } catch (_) {}
+      res.writeHead(sendVolume(b) ? 204 : 400).end();
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/media') {
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 200) req.destroy(); });
+    req.on('end', () => {
+      let a = null; try { a = JSON.parse(body).action; } catch (_) {}
+      res.writeHead(mediaKey(a) ? 204 : 400).end();
+    });
+    return;
+  }
+  if (req.method !== 'GET') { res.writeHead(405).end(); return; }
+  if (p === '/data') {
+    const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
+    const out = {
+      fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
+      fetchedAt: cache.fetchedAt, lastActivity: cache.lastActivity, project: cache.project,
+      breakdown: cache.breakdown, models: cache.models, activity, eta: cache.eta,
+      state: cache.state, message: cache.message,
+      stale: !lastAttemptOk || age > STALE_MS,
+    };
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(out));
+  } else if (p === '/context') {
+    gitStatus(projectCwd).then((git) => {
+      const fresh = Date.now() - ctx.t < 5000; // helper alive?
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
+        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git }));
+    });
+  } else if (p === '/laptop') {
+    laptopStats().then((s) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(s));
+    }).catch(() => { res.writeHead(500).end('{}'); });
+  } else if (p === '/' || p === '/index.html') {
+    fs.readFile(indexPath, (e, b) => {
+      if (e) { res.writeHead(500).end('index.html missing'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(b);
+    });
+  } else { res.writeHead(404).end(); }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log('usage-panel on http://127.0.0.1:' + PORT + ' -> ' + new URL(API_URL).host);
+  startHelper();
+  const scan = () => { try { scanActivity(); } catch (e) { console.error('scan failed:', e.message); } };
+  scan(); setInterval(scan, 60000); // local files only, no API calls
+  const loop = () => poll().finally(() => setTimeout(loop, backoffMs || POLL_MS));
+  loop();
+});
