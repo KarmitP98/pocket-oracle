@@ -224,6 +224,11 @@ function commitStepLabel(cmd, desc) {
   return c ? c.split(/\s+/).slice(0, 3).join(' ') : 'Working';
 }
 
+// Windows paths differ in case and slash style between process cwd and the transcript's "cwd"; compare normalised.
+const normDir = (d) => String(d || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const sameDir = (a, b) => normDir(a) === normDir(b);
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
 function findCommitFile() {
   // The phone-launched `claude` starts a FRESH session, i.e. a NEW transcript file created at/after
   // launch. The user's own Claude session can run in the SAME repo (same cwd) while driving the
@@ -241,7 +246,7 @@ function findCommitFile() {
         let bt; try { bt = fs.statSync(p).birthtimeMs; } catch (_) { continue; }
         if (bt + 5000 < commitRun.since) continue; // created before this launch => not our session
         if (bt <= bestBirth) continue;
-        if (projectOf(p) !== commitRun.cwd) continue;
+        if (sameDir(projectOf(p), commitRun.cwd) === false) continue;
         bestBirth = bt; bestFile = p;
       }
     }
@@ -271,7 +276,7 @@ function readCommitStatus() {
             let j; try { j = JSON.parse(line); } catch (_) { continue; }
             if (j.type !== 'assistant' || !j.message || !Array.isArray(j.message.content)) continue;
             for (const b of j.message.content) {
-              if (b.type === 'tool_use' && b.name === 'Bash' && b.input) {
+              if (b.type === 'tool_use' && (b.name === 'Bash' || b.name === 'PowerShell') && b.input) { // Windows sessions may use either shell tool
                 commitRun.step = commitStepLabel(b.input.command, b.input.description);
                 commitRun.seenStep = true;
               } else if (b.type === 'text' && b.text && b.text.trim()) {
@@ -282,8 +287,14 @@ function readCommitStatus() {
         }
       } finally { fs.closeSync(fd); }
     }
-    if (commitRun.seenStep && !commitRun.done && Date.now() - commitRun.lastSeen > COMMIT_QUIESCE_MS) commitRun.done = true;
+    // quiet transcript => done. Any sign of progress counts (a shell step OR the assistant's wrap-up text), so a run
+    // that used a different tool name can't sit on "Starting…" forever.
+    if ((commitRun.seenStep || commitRun.summary) && !commitRun.done && Date.now() - commitRun.lastSeen > COMMIT_QUIESCE_MS) commitRun.done = true;
   }
+  // The launched window is gone (closed by hand) and the run never produced a step: nothing more will arrive.
+  if (!commitRun.done && Number.isInteger(commitRun.pid) && !pidAlive(commitRun.pid) && Date.now() - commitRun.since > 15000) commitRun.done = true;
+  // Never found a transcript for this run after 3 minutes: stop claiming "Starting…" and let the user dismiss it.
+  if (!commitRun.done && !commitRun.file && Date.now() - commitRun.since > 180000) { commitRun.done = true; commitRun.summary = commitRun.summary || 'Could not track this run; check the laptop terminal.'; }
   return { active: !commitRun.done, done: commitRun.done, action: commitRun.action, step: commitRun.step, summary: commitRun.summary };
 }
 
