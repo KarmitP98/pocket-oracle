@@ -97,7 +97,10 @@ function Apply-Cmd($c) {
 }
 
 $termHosts = @('windowsterminal', 'wt', 'cmd', 'powershell', 'pwsh', 'conhost', 'code', 'cursor', 'alacritty', 'wezterm-gui', 'mintty')
-$lastDevPid = 0; $lastDevProv = $null
+# The costly Win32_Process ancestry scan (only reached for a generic terminal/editor) is cached per
+# foreground pid and only re-runs on a pid change or after this window, so it never fires every poll.
+$DEV_REFRESH_MS = 10000
+$script:cimPid = -1; $script:cimAt = 0; $script:cimProv = $null
 
 function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
   if (-not $fgProc) { return $null }
@@ -115,11 +118,18 @@ function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
     }
   }
   if ($termHosts -notcontains $la) { return $null }
+  # Generic terminal/editor: this is the only path that enumerates the process table. Serve a cached
+  # result for the same foreground pid until DEV_REFRESH_MS elapses, so the scan runs at most once per
+  # window instead of on every poll.
+  $now = [Environment]::TickCount64
+  if ($fgPid -eq $script:cimPid -and ($now - $script:cimAt) -lt $DEV_REFRESH_MS) { return $script:cimProv }
+  $script:cimPid = $fgPid; $script:cimAt = $now; $script:cimProv = $null
   try {
     # Fast path: skip CIM query if no agent CLI is running at all.
     $targets = @(Get-Process -Name agy, claude, codex -ErrorAction SilentlyContinue)
     if ($targets.Count -eq 0) { return $null }
-    $procs = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name
+    # One snapshot, bounded by a timeout so a WMI stall can never block the emit loop.
+    $procs = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name -OperationTimeoutSec 3
     $parentMap = @{}
     foreach ($p in $procs) { $parentMap[[int]$p.ProcessId] = [int]$p.ParentProcessId }
     $hasAgy = $false; $hasClaude = $false; $hasCodex = $false
@@ -145,12 +155,12 @@ function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
     }
     $count = ([int]$hasAgy) + ([int]$hasClaude) + ([int]$hasCodex)
     if ($count -eq 1) {
-      if ($hasAgy) { return 'antigravity' }
-      if ($hasCodex) { return 'codex' }
-      if ($hasClaude) { return 'claude' }
+      if ($hasAgy) { $script:cimProv = 'antigravity' }
+      elseif ($hasCodex) { $script:cimProv = 'codex' }
+      elseif ($hasClaude) { $script:cimProv = 'claude' }
     }
   } catch {}
-  return $null
+  return $script:cimProv
 }
 
 $media = $null; $n = 0; $tick = 0
@@ -169,12 +179,9 @@ while ($true) {
       $app = $proc.ProcessName
       if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
       else {
-        $la = if ($app) { $app.ToLowerInvariant() } else { '' }
-        if ($la -eq 'antigravity' -or $la -eq 'agy' -or $la -eq 'claude' -or $la -eq 'codex' -or $la -eq 'chatgpt' -or $la -eq 'windowsterminal' -or $procId -ne $lastDevPid -or ($n % 2 -eq 0)) {
-          $lastDevProv = Get-DevProvider $fg ([int]$procId) $proc
-          $lastDevPid = [int]$procId
-        }
-        $devProvider = $lastDevProv
+        # Safe to call every poll: direct app names and the terminal title resolve with no process scan,
+        # and the one scanning path is cached inside Get-DevProvider (per pid, refreshed every DEV_REFRESH_MS).
+        $devProvider = Get-DevProvider $fg ([int]$procId) $proc
       }
     }
     if ($n % 2 -eq 0) { $media = Get-Media }
