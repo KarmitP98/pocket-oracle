@@ -192,7 +192,11 @@ function runEasyCommit(action) {
   // Launch cmd via PowerShell Start-Process -PassThru so we learn the window's PID (plain
   // `cmd /c start` detaches and the real PID is lost). Args are our own (whitelisted action,
   // local cwd) — each is single-quoted for PowerShell. The cmd window is still visible/interactive.
-  const psArgs = ['/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg];
+  // Start-Process joins -ArgumentList items with plain spaces and does NOT quote them, so any item containing a space
+  // (the "/easy-commit -p -pr" prompt, the allowedTools list, a cwd like "E:\AI Programming") would be split into
+  // separate words and the flags silently lost. Wrap those in double quotes ourselves (none of our values contain ").
+  const winq = (s) => (/[\s()]/.test(s) ? '"' + s + '"' : s);
+  const psArgs = ['/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg].map(winq);
   const psList = psArgs.map((s) => "'" + String(s).replace(/'/g, "''") + "'").join(',');
   const launchedCwd = cwd;
   execFile('powershell.exe',
@@ -304,14 +308,15 @@ function closeCommit() {
   }
 }
 
-// ---- laptop Claude question -> phone (AskUserQuestion) ----
-// A global PreToolUse hook (question-hook.js) POSTs each multiple-choice question here and keeps that
-// request OPEN. The phone shows the question, the user taps, /answer resolves the held request with the
-// chosen labels, and the hook hands them back to Claude. A PostToolUse hook calls /question-clear when
-// the laptop answered first, so the phone screen drops. Single pending question (MVP): a second one gets 409
-// and the hook falls open to its normal laptop card.
+// ---- laptop Claude asks -> phone: multiple-choice questions AND permission requests ----
+// Global hooks (question-hook.js) POST each ask here and keep that request OPEN. The phone shows the oldest
+// pending ask; a tap (/answer for questions, /decide for permissions) resolves the held request and the hook
+// hands the result back to Claude. If the laptop answers first the held hook is killed (permission) or
+// /question-clear arrives from the PostToolUse hook (question), and the item drops off the phone.
+// FIFO queue, capped; anything beyond the cap gets 409 and shows only on the laptop.
 const Q_MAX_AGE_MS = 5 * 60 * 1000; // backstop only: the hook gives up after ~90s itself, this just guarantees a dead hook can never pin the phone
-let pendingQ = null; // { id, questions, since, res }
+const PENDING_MAX = 8;
+let pending = []; // oldest first: { id, kind: 'question'|'permission', since, res, ...payload }
 
 function normalizeQuestions(raw) {
   // Accept only the AskUserQuestion shape; keep just what the phone needs. Question text and labels are
@@ -350,17 +355,50 @@ function validateAnswers(questions, answers) {
   return out;
 }
 
-function dropQuestion(code, body) {
-  // Clear pending state and finish the held hook request (200 + answers, or an empty code the hook treats as "fall open").
-  const q = pendingQ; pendingQ = null;
-  if (!q || !q.res || q.res.writableEnded) return;
+function normalizePermission(b) {
+  // Display-only fields. Nothing here is ever executed or echoed back as an instruction to Claude.
+  if (!b || typeof b.id !== 'string' || !b.id || b.id.length > 200) return null;
+  if (typeof b.tool !== 'string' || !b.tool || b.tool.length > 100) return null;
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  // options mirror the laptop dialog's wording; the phone answers by INDEX into this list, never with free text
+  if (!Array.isArray(b.options) || b.options.length < 2 || b.options.length > 8) return null;
+  const options = [];
+  for (const o of b.options) {
+    if (!o || typeof o.label !== 'string' || !o.label || (o.tone !== 'allow' && o.tone !== 'deny')) return null;
+    options.push({ label: o.label.slice(0, 400), tone: o.tone });
+  }
+  return { tool: b.tool, detail: str(b.detail, 4000), where: str(b.where, 80), options };
+}
+
+function removePending(item) { const i = pending.indexOf(item); if (i >= 0) pending.splice(i, 1); }
+
+function holdPending(item, res) {
+  // Keep the hook's request open. If the hook dies (laptop answered first, or the session ended) drop it from the phone.
+  pending.push(item);
+  res.on('close', () => { if (!res.writableEnded) removePending(item); });
+}
+
+function finishPending(item, code, body) {
+  // Remove from the queue and finish the held hook request (200 + result, or an empty code the hook treats as "fall open").
+  removePending(item);
+  if (!item.res || item.res.writableEnded) return;
   try {
-    if (body) { q.res.writeHead(code, { 'Content-Type': 'application/json' }); q.res.end(JSON.stringify(body)); }
-    else { q.res.writeHead(code); q.res.end(); }
+    if (body) { item.res.writeHead(code, { 'Content-Type': 'application/json' }); item.res.end(JSON.stringify(body)); }
+    else { item.res.writeHead(code); item.res.end(); }
   } catch (_) {}
 }
 
-function expireQuestion() { if (pendingQ && Date.now() - pendingQ.since > Q_MAX_AGE_MS) dropQuestion(204); }
+function expirePending() {
+  const now = Date.now();
+  for (const it of pending.slice()) if (now - it.since > Q_MAX_AGE_MS) finishPending(it, 204);
+}
+
+function publicAsk(it) {
+  // What the phone may see: never the held response, never internal fields.
+  return it.kind === 'question'
+    ? { id: it.id, kind: 'question', questions: it.questions }
+    : { id: it.id, kind: 'permission', tool: it.tool, detail: it.detail, where: it.where, options: it.options };
+}
 
 function readJsonBody(req, res, cap, cb) {
   let body = '', dead = false;
@@ -607,21 +645,47 @@ const server = http.createServer((req, res) => {
     readJsonBody(req, res, 64 * 1024, (b) => {
       const questions = b && typeof b.id === 'string' && b.id.length <= 200 ? normalizeQuestions(b.questions) : null;
       if (!questions) { res.writeHead(400).end(); return; }
-      expireQuestion();
-      if (pendingQ) { res.writeHead(409).end(); return; }
-      pendingQ = { id: b.id, questions, since: Date.now(), res };
-      res.on('close', () => { if (pendingQ && pendingQ.res === res && !res.writableEnded) pendingQ = null; }); // hook died mid-wait
+      expirePending();
+      if (pending.length >= PENDING_MAX || pending.some((x) => x.id === b.id)) { res.writeHead(409).end(); return; }
+      holdPending({ id: b.id, kind: 'question', questions, since: Date.now(), res }, res);
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/permission') {
+    // Called by the global PermissionRequest hook; held open like /question. Resolved by /decide, or dropped
+    // the moment the laptop dialog is answered (Claude Code kills the hook, which closes this connection).
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 16 * 1024, (b) => {
+      const perm = normalizePermission(b);
+      if (!perm) { res.writeHead(400).end(); return; }
+      expirePending();
+      if (pending.length >= PENDING_MAX || pending.some((x) => x.id === b.id)) { res.writeHead(409).end(); return; }
+      holdPending(Object.assign({ id: b.id, kind: 'permission', since: Date.now(), res }, perm), res);
     });
     return;
   }
   if (req.method === 'POST' && p === '/answer') {
     if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
     readJsonBody(req, res, 8 * 1024, (b) => {
-      expireQuestion();
-      if (!pendingQ || !b || b.id !== pendingQ.id) { res.writeHead(409).end(); return; }
-      const answers = validateAnswers(pendingQ.questions, b.answers);
+      expirePending();
+      const item = b && pending.find((x) => x.kind === 'question' && x.id === b.id);
+      if (!item) { res.writeHead(409).end(); return; }
+      const answers = validateAnswers(item.questions, b.answers);
       if (!answers) { res.writeHead(400).end(); return; }
-      dropQuestion(200, { answers });
+      finishPending(item, 200, { answers });
+      res.writeHead(204).end();
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/decide') {
+    // Phone's verdict on a permission request: the index of one option the hook offered. Nothing else is accepted.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 1024, (b) => {
+      expirePending();
+      const item = b && pending.find((x) => x.kind === 'permission' && x.id === b.id);
+      if (!item) { res.writeHead(409).end(); return; }
+      if (!Number.isInteger(b.option) || b.option < 0 || b.option >= item.options.length) { res.writeHead(400).end(); return; }
+      finishPending(item, 200, { option: b.option });
       res.writeHead(204).end();
     });
     return;
@@ -630,7 +694,8 @@ const server = http.createServer((req, res) => {
     // Called by the PostToolUse hook: the question was answered (on the laptop), so release the phone.
     if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
     readJsonBody(req, res, 1024, (b) => {
-      if (pendingQ && b && b.id === pendingQ.id) dropQuestion(204);
+      const item = b && pending.find((x) => x.id === b.id);
+      if (item) finishPending(item, 204);
       res.writeHead(204).end();
     });
     return;
@@ -649,13 +714,14 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(out));
   } else if (p === '/context') {
     let commit = null; try { commit = readCommitStatus(); } catch (_) {}
-    expireQuestion();
-    const question = pendingQ ? { id: pendingQ.id, questions: pendingQ.questions } : null;
+    expirePending();
+    const ask = pending.length ? publicAsk(pending[0]) : null; // oldest first
+    const askWaiting = Math.max(0, pending.length - 1);
     gitStatus(projectCwd).then((git) => {
       const fresh = Date.now() - ctx.t < 5000; // helper alive?
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
-        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit, question }));
+        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit, ask, askWaiting }));
     });
   } else if (p === '/skills') {
     const out = {

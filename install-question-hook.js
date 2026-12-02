@@ -1,5 +1,6 @@
-// Installs (or removes) the global Claude Code hooks that mirror AskUserQuestion to the phone panel.
-//   node install-question-hook.js              add/refresh PreToolUse + PostToolUse hooks in ~/.claude/settings.json
+// Installs (or removes) the global Claude Code hooks that mirror AskUserQuestion cards and permission
+// requests to the phone panel.
+//   node install-question-hook.js              add/refresh PreToolUse + PostToolUse + PermissionRequest hooks in ~/.claude/settings.json
 //   node install-question-hook.js --uninstall  remove them
 // Additive + idempotent: only entries whose command mentions question-hook.js are touched (including the
 // throwaway proto-question-hook.js); everything else in settings.json is preserved. Backs up the file first.
@@ -33,13 +34,14 @@ function strip(event) {
   if (kept.length) s.hooks[event] = kept; else delete s.hooks[event];
 }
 
-for (const ev of ['PreToolUse', 'PostToolUse']) strip(ev);
+for (const ev of ['PreToolUse', 'PostToolUse', 'PermissionRequest']) strip(ev);
 if (!uninstall) {
-  const add = (event, arg, timeout) => {
-    s.hooks[event] = (s.hooks[event] || []).concat({ matcher: MATCHER, hooks: [{ type: 'command', command: 'node "' + HOOK + '" ' + arg, timeout }] });
+  const add = (event, matcher, arg, timeout) => {
+    s.hooks[event] = (s.hooks[event] || []).concat({ matcher, hooks: [{ type: 'command', command: 'node "' + HOOK + '" ' + arg, timeout }] });
   };
-  add('PreToolUse', 'pre', 120); // holds while the phone answers; the hook itself gives up at 90s (QUESTION_PHONE_WAIT_S) and falls open
-  add('PostToolUse', 'post', 10);
+  add('PreToolUse', MATCHER, 'pre', 120); // holds while the phone answers; the hook itself gives up at 90s (QUESTION_PHONE_WAIT_S) and falls open
+  add('PostToolUse', MATCHER, 'post', 10);
+  add('PermissionRequest', '*', 'perm', 120); // fires only when a permission dialog would show; laptop answer kills this hook, which clears the phone
 }
 if (!Object.keys(s.hooks).length) delete s.hooks;
 
