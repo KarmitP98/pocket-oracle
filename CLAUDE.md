@@ -52,9 +52,23 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
 - `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /relogin` — actions
   (`/relogin` opens a laptop terminal running `claude auth login`; surfaced in the
   UI only when state is `relogin`)
+- `POST /question` (held open), `POST /answer`, `POST /question-clear` — Claude
+  question sync, see below. `/context` carries the pending `question`.
 
 ### Key data pipelines
 
+- **Question sync** (`question-hook.js`, `pendingQ`): a GLOBAL Claude Code hook
+  (installed by `node install-question-hook.js` into `~/.claude/settings.json`)
+  mirrors every `AskUserQuestion` card, from any repo/terminal/IDE/desktop app, to
+  the phone's top-priority "Claude asks" screen. PreToolUse POSTs `/question` and
+  holds it open; the phone's tap hits `/answer`; the hook prints
+  `permissionDecision:allow` + `updatedInput.answers` so Claude proceeds. PostToolUse
+  calls `/question-clear` when the laptop answered first. Multiple-choice only (free
+  text and permission dialogs aren't injectable). Hook FAILS OPEN on any error and
+  gives the phone 90s (`QUESTION_PHONE_WAIT_S`) because in a terminal `claude` the
+  laptop card is hidden while the hook runs; the desktop app keeps showing it. One
+  pending question at a time (a second gets 409 and shows on the laptop). The hook
+  path is absolute, so re-run the installer if the checkout moves.
 - **Usage** (`poll`): GETs undocumented `/api/oauth/usage` with the Claude Code
   OAuth token. Token comes from `CLAUDE_CODE_OAUTH_TOKEN` env or
   `~/.claude/.credentials.json` (`claudeAiOauth.accessToken`). Never refreshes,
@@ -79,6 +93,7 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   header so other browser sites can't trigger them; volume/media inputs are
   strictly validated server-side. `/relogin` runs a fixed `claude auth login`
   command with no phone-supplied input. ctx-helper reads app name only, never titles.
+  `/answer` only accepts labels Claude itself offered (no free text from the phone).
 - **index.html stays one self-contained file** served verbatim; demo mode
   (`?demo=1`) must keep working without a server.
 - Runtime files `.last-usage.json` and `.vol-cmd.json` are gitignored state, not
