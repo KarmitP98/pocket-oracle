@@ -1,7 +1,7 @@
 # Long-running helper: prints one JSON line per second with the foreground app name,
-# idle seconds, now-playing media and system volume. Also applies volume commands
+# usage/dev provider, idle seconds, now-playing media and system volume. Also applies volume commands
 # dropped in $CmdFile by the server (set / up / down / mute).
-# Only Windows Terminal titles are checked, for fixed provider tags. Titles stay local.
+# Only Windows Terminal titles are checked locally against fixed Pocket Oracle tags; titles and paths are never emitted.
 # Exits when the parent node process is gone.
 param([int]$ParentPid = 0, [string]$CmdFile = '')
 $ErrorActionPreference = 'SilentlyContinue'
@@ -96,6 +96,63 @@ function Apply-Cmd($c) {
   } catch {}
 }
 
+$termHosts = @('windowsterminal', 'wt', 'cmd', 'powershell', 'pwsh', 'conhost', 'code', 'cursor', 'alacritty', 'wezterm-gui', 'mintty')
+$lastDevPid = 0; $lastDevProv = $null
+
+function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
+  if (-not $fgProc) { return $null }
+  $fgApp = $fgProc.ProcessName
+  if (-not $fgApp) { return $null }
+  $la = $fgApp.ToLowerInvariant()
+  if ($la -eq 'antigravity' -or $la -eq 'agy') { return 'antigravity' }
+  if ($la -eq 'codex' -or ($la -eq 'chatgpt' -and $fgProc.Path -match '\\WindowsApps\\OpenAI\.Codex_[^\\]+\\app\\ChatGPT\.exe$')) { return 'codex' }
+  if ($la -eq 'claude') { return 'claude' }
+  if ($la -eq 'windowsterminal') {
+    switch ([W]::TerminalTitle($fgHwnd)) {
+      'Pocket Oracle Codex' { return 'codex' }
+      'Pocket Oracle Claude' { return 'claude' }
+      'Pocket Oracle Antigravity' { return 'antigravity' }
+    }
+  }
+  if ($termHosts -notcontains $la) { return $null }
+  try {
+    # Fast path: skip CIM query if no agent CLI is running at all.
+    $targets = @(Get-Process -Name agy, claude, codex -ErrorAction SilentlyContinue)
+    if ($targets.Count -eq 0) { return $null }
+    $procs = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name
+    $parentMap = @{}
+    foreach ($p in $procs) { $parentMap[[int]$p.ProcessId] = [int]$p.ParentProcessId }
+    $hasAgy = $false; $hasClaude = $false; $hasCodex = $false
+    foreach ($p in $procs) {
+      $pn = [string]$p.Name
+      $isAgy = $pn -ieq 'agy.exe' -or $pn -ieq 'agy'
+      $isClaude = $pn -ieq 'claude.exe' -or $pn -ieq 'claude'
+      $isCodex = $pn -ieq 'codex.exe' -or $pn -ieq 'codex'
+      if (-not $isAgy -and -not $isClaude -and -not $isCodex) { continue }
+      $cur = [int]$p.ProcessId
+      for ($d = 0; $d -lt 12; $d++) {
+        if ($cur -eq $fgPid) {
+          if ($isAgy) { $hasAgy = $true }
+          if ($isClaude) { $hasClaude = $true }
+          if ($isCodex) { $hasCodex = $true }
+          break
+        }
+        if (-not $parentMap.ContainsKey($cur)) { break }
+        $nxt = $parentMap[$cur]
+        if ($nxt -le 0 -or $nxt -eq $cur) { break }
+        $cur = $nxt
+      }
+    }
+    $count = ([int]$hasAgy) + ([int]$hasClaude) + ([int]$hasCodex)
+    if ($count -eq 1) {
+      if ($hasAgy) { return 'antigravity' }
+      if ($hasCodex) { return 'codex' }
+      if ($hasClaude) { return 'claude' }
+    }
+  } catch {}
+  return $null
+}
+
 $media = $null; $n = 0; $tick = 0
 while ($true) {
   if ($CmdFile -and (Test-Path $CmdFile)) {
@@ -104,25 +161,26 @@ while ($true) {
   if ($tick -le 0) {
     if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid)) { break }
     $fg = [W]::GetForegroundWindow()
-    $app = $null; $locked = $false; $usageProvider = 'claude'
+    $app = $null; $locked = $false; $devProvider = $null
     if ($fg -eq [IntPtr]::Zero) { $locked = $true }
     else {
       $procId = 0; [void][W]::GetWindowThreadProcessId($fg, [ref]$procId)
       $proc = Get-Process -Id $procId
       $app = $proc.ProcessName
       if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
-      if ($app -eq 'Codex' -or ($app -eq 'ChatGPT' -and $proc.Path -match '\\WindowsApps\\OpenAI\.Codex_[^\\]+\\app\\ChatGPT\.exe$')) {
-        $usageProvider = 'codex'
-      } elseif ($app -eq 'WindowsTerminal') {
-        switch ([W]::TerminalTitle($fg)) {
-          'Pocket Oracle Codex' { $usageProvider = 'codex' }
-          'Pocket Oracle Claude' { $usageProvider = 'claude' }
+      else {
+        $la = if ($app) { $app.ToLowerInvariant() } else { '' }
+        if ($la -eq 'antigravity' -or $la -eq 'agy' -or $la -eq 'claude' -or $la -eq 'codex' -or $la -eq 'chatgpt' -or $la -eq 'windowsterminal' -or $procId -ne $lastDevPid -or ($n % 2 -eq 0)) {
+          $lastDevProv = Get-DevProvider $fg ([int]$procId) $proc
+          $lastDevPid = [int]$procId
         }
+        $devProvider = $lastDevProv
       }
     }
     if ($n % 2 -eq 0) { $media = Get-Media }
     $n++
-    $o = @{ app = $app; usageProvider = $usageProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
+    $usageProvider = if ($devProvider) { $devProvider } else { 'claude' }
+    $o = @{ app = $app; devProvider = $devProvider; usageProvider = $usageProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
     [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
     $tick = 4
   }

@@ -15,6 +15,9 @@ const POLL_MS = Number(process.env.POLL_MS || 120000);
 const STALE_MS = 3 * POLL_MS;
 const CLAUDE_DIR = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
 const CRED_PATH = path.join(CLAUDE_DIR, '.credentials.json');
+const GEMINI_DIR = process.env.GEMINI_DIR || path.join(os.homedir(), '.gemini');
+const AGY_BIN = process.env.AGY_BIN || 'agy';
+const AGY_STALE_MS = STALE_MS;
 
 // state: ok | relogin | error | nodata
 let cache = {
@@ -29,6 +32,22 @@ const LAST_FILE = path.join(__dirname, '.last-usage.json');
 try { // load previous reading; shown as stale until a fresh poll succeeds (lastAttemptOk stays false)
   const j = JSON.parse(fs.readFileSync(LAST_FILE, 'utf8'));
   if (j && j.fetchedAt) Object.assign(cache, j, { state: 'error', message: 'waiting for first poll' });
+} catch (_) {}
+
+// Antigravity usage cache: populated via documented `agy` CLI statusLine hook (/agy-status) + global hooks (/agy-activity)
+let agyCache = {
+  fiveHour: null, sevenDay: null,
+  resets: { fiveHour: null, sevenDay: null },
+  fetchedAt: null, state: 'nodata', lastActivity: null, project: null, message: 'run agy for quota',
+  breakdown: [], models: [], eta: { fiveHour: { status: 'unknown', ms: null }, sevenDay: { status: 'unknown', ms: null } },
+  planTier: null, contextPct: null, costUsd: null, activeModel: null,
+};
+let agyLastAttemptOk = false;
+let agyCwd = null;
+const AGY_LAST_FILE = path.join(__dirname, '.last-agy-usage.json');
+try { // load previous agy reading; shown as stale until a fresh statusLine ping arrives
+  const j = JSON.parse(fs.readFileSync(AGY_LAST_FILE, 'utf8'));
+  if (j && j.fetchedAt) Object.assign(agyCache, j, { state: 'ok', message: '' });
 } catch (_) {}
 
 function readToken() {
@@ -109,7 +128,7 @@ function newestActivity() {
 // ---- context: foreground app, idle time, now-playing (persistent helper) + git status ----
 let projectCwd = null;
 let commitRun = null; // live easy-commit run launched from the phone: { cwd, action, pid, prevApp, file, pos, step, done, summary, ... }
-let ctx = { app: null, usageProvider: 'claude', locked: false, idleSec: 0, media: null, vol: null, t: 0 };
+let ctx = { app: null, devProvider: null, locked: false, idleSec: 0, media: null, vol: null, t: 0 };
 const VOL_CMD_FILE = path.join(__dirname, '.vol-cmd.json'); // server drops a command here, the helper applies it
 function sendVolume(body) {
   // strict whitelist: set <0-100> | up | down | mute
@@ -133,8 +152,8 @@ function startHelper() {
       if (!line) continue;
       try {
         const j = JSON.parse(line);
-        ctx = { app: j.app || null, usageProvider: j.usageProvider === 'codex' ? 'codex' : 'claude',
-          locked: !!j.locked, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() };
+        const dp = ['claude', 'codex', 'antigravity'].includes(j.devProvider) ? j.devProvider : null;
+        ctx = { app: j.app || null, devProvider: dp, locked: !!j.locked, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() };
       } catch (_) {}
     }
   });
@@ -142,11 +161,12 @@ function startHelper() {
   ps.on('error', () => {});
 }
 
-let gitCache = { t: 0, cwd: null, v: null };
+const gitCache = new Map(); // cwd -> { t, v }
 function gitStatus(cwd) {
   return new Promise((resolve) => {
     if (!cwd) return resolve(null);
-    if (gitCache.cwd === cwd && Date.now() - gitCache.t < 10000) return resolve(gitCache.v);
+    const cached = gitCache.get(cwd);
+    if (cached && Date.now() - cached.t < 10000) return resolve(cached.v);
     execFile('git', ['-C', cwd, 'status', '--porcelain=v2', '--branch'], { timeout: 4000, windowsHide: true }, (err, out) => {
       let v = null;
       if (!err) {
@@ -157,7 +177,8 @@ function gitStatus(cwd) {
           else if (l && l[0] !== '#') v.dirty++;
         }
       }
-      gitCache = { t: Date.now(), cwd, v }; resolve(v);
+      if (gitCache.size > 16) gitCache.clear();
+      gitCache.set(cwd, { t: Date.now(), v }); resolve(v);
     });
   });
 }
@@ -513,6 +534,90 @@ function scanActivity() {
   activity = { today: fin(today), week: fin(week), byModel: Object.values(models).sort((a, b) => b.weekMsgs - a.weekMsgs) };
 }
 
+// ---- Antigravity activity: per-model token/message tallies from documented transcript.jsonl (App, CLI, IDE) ----
+const AGY_BRAIN_ROOTS = [
+  path.join(GEMINI_DIR, 'antigravity', 'brain'),
+  path.join(GEMINI_DIR, 'antigravity-cli', 'brain'),
+  path.join(GEMINI_DIR, 'antigravity-ide', 'brain'),
+];
+const agyScanState = new Map(); // file -> { pos, recs: Map(key -> rec) }
+let agyActivity = { today: null, week: null, byModel: [] };
+let lastAgyScanAt = 0;
+
+function readNewAgy(file, sid, st) {
+  let size;
+  try { size = fs.statSync(file).size; } catch (_) { return; }
+  if (size < st.pos) { st.pos = 0; st.recs.clear(); }
+  if (size === st.pos) return;
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(size - st.pos);
+    fs.readSync(fd, buf, 0, buf.length, st.pos);
+    const lastNl = buf.lastIndexOf(10);
+    if (lastNl < 0) return;
+    const text = buf.toString('utf8', 0, lastNl + 1);
+    st.pos += lastNl + 1;
+    for (const line of text.split('\n')) {
+      if (!line || line.indexOf('"PLANNER_RESPONSE"') < 0) continue;
+      let j; try { j = JSON.parse(line); } catch (_) { continue; }
+      if (j.type !== 'PLANNER_RESPONSE' || !j.created_at) continue;
+      const ts = Date.parse(j.created_at);
+      if (!Number.isFinite(ts)) continue;
+      const key = typeof j.step_index === 'number' ? String(j.step_index) : j.created_at;
+      const model = typeof j.model === 'string' && j.model ? j.model : 'antigravity';
+      st.recs.set(key, {
+        ts, model, sid,
+        inp: Number(j.input_tokens) || 0,
+        out: Number(j.output_tokens) || 0,
+        cache: Number(j.cache_read_tokens) || 0,
+      });
+    }
+  } finally { fs.closeSync(fd); }
+}
+
+function scanAgyActivity() {
+  lastAgyScanAt = Date.now();
+  const now = new Date();
+  const todayKey = dayKey(now);
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+  let newestMs = agyCache.lastActivity ? Date.parse(agyCache.lastActivity) || 0 : 0;
+  for (const root of AGY_BRAIN_ROOTS) {
+    let entries;
+    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (_) { continue; }
+    for (const d of entries) {
+      if (!d.isDirectory()) continue;
+      const p = path.join(root, d.name, '.system_generated', 'logs', 'transcript.jsonl');
+      let mt;
+      try { mt = fs.statSync(p).mtimeMs; } catch (_) { continue; }
+      if (mt > newestMs) newestMs = mt;
+      if (mt < weekStart) continue;
+      let st = agyScanState.get(p);
+      if (!st) { st = { pos: 0, recs: new Map() }; agyScanState.set(p, st); }
+      readNewAgy(p, d.name, st);
+    }
+  }
+  if (newestMs > 0) agyCache.lastActivity = new Date(newestMs).toISOString();
+  const mk = () => ({ msgs: 0, out: 0, inp: 0, cache: 0, sessions: new Set(), projects: {} });
+  const today = mk(), week = mk(), models = {};
+  for (const st of agyScanState.values()) for (const r of st.recs.values()) {
+    if (!(r.ts >= weekStart)) continue;
+    const isToday = dayKey(new Date(r.ts)) === todayKey;
+    const mm = models[r.model] || (models[r.model] = { model: r.model, todayMsgs: 0, todayOut: 0, weekMsgs: 0, weekOut: 0 });
+    for (const [agg, on] of [[week, true], [today, isToday]]) {
+      if (!on) continue;
+      agg.msgs++; agg.out += r.out; agg.inp += r.inp; agg.cache += r.cache;
+      if (r.sid) agg.sessions.add(r.sid);
+    }
+    mm.weekMsgs++; mm.weekOut += r.out;
+    if (isToday) { mm.todayMsgs++; mm.todayOut += r.out; }
+  }
+  const fin = (a) => ({
+    msgs: a.msgs, out: a.out, inp: a.inp, cache: a.cache, sessions: a.sessions.size,
+    projects: [],
+  });
+  agyActivity = { today: fin(today), week: fin(week), byModel: Object.values(models).sort((a, b) => b.weekMsgs - a.weekMsgs) };
+}
+
 // ---- laptop stats (on demand) ----
 let prevCpu = null, batteryCache = { t: 0, v: null };
 const cpuSnap = () => os.cpus().reduce((a, c) => {
@@ -550,6 +655,7 @@ async function laptopStats() {
 
 // ---- time-to-limit estimate: slope of utilization over recent samples ----
 const hist = []; // { t, f, s, fw, sw }  (fw/sw = window id, minute-rounded reset time)
+const agyHist = [];
 const codexHistory = [];
 let codexUsage = { state: 'loading', fetchedAt: null };
 const HIST_MS = 6 * 3600e3;
@@ -589,6 +695,188 @@ async function pollCodex() {
     codexHistory.length = 0;
     codexUsage = { ...usage, fetchedAt: null };
   }
+}
+
+function niceAgyBucketName(key, groupName, win) {
+  const k = String(key || '').toLowerCase();
+  const g = String(groupName || '').toLowerCase();
+  const pool = (k.includes('3p') || g.includes('claude') || g.includes('gpt')) ? 'Claude/GPT'
+    : (k.includes('gemini') || g.includes('gemini')) ? 'Gemini'
+    : null;
+  const wLabel = win === 'fiveHour' ? '5h' : win === 'sevenDay' ? 'Weekly' : '';
+  if (pool && wLabel) return pool + ' ' + wLabel;
+  return String(key || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim()
+    .slice(0, 40);
+}
+
+function modelFamilyHint(modelStr) {
+  const s = String(modelStr || '').toLowerCase();
+  if (s.includes('gemini')) return 'gemini';
+  if (s.includes('claude') || s.includes('gpt') || s.includes('openai')) return '3p';
+  return '';
+}
+
+function applyAgyQuotaEntries(entries, now) {
+  if (!entries.length) return false;
+  const fam = modelFamilyHint(agyCache.activeModel);
+  const choose = (kind) => {
+    const list = entries.filter((e) => e.kind === kind);
+    if (!list.length) return null;
+    if (fam) {
+      const matched = list.filter((e) => e.family === fam || e.key.toLowerCase().includes(fam));
+      if (matched.length) return matched.sort((a, b2) => b2.usedPct - a.usedPct)[0];
+    }
+    const used = list.filter((e) => e.usedPct > 0);
+    if (used.length) return used.sort((a, b2) => b2.usedPct - a.usedPct)[0];
+    const gem = list.find((e) => e.family === 'gemini');
+    return gem || list[0];
+  };
+  const f = choose('fiveHour'), s = choose('sevenDay');
+  agyCache.fiveHour = f ? f.usedPct : null;
+  agyCache.sevenDay = s ? s.usedPct : null;
+  agyCache.resets = { fiveHour: f ? f.resetIso : null, sevenDay: s ? s.resetIso : null };
+  agyCache.fetchedAt = new Date(now).toISOString();
+  agyCache.models = entries.map((e) => ({ name: e.label, pct: e.usedPct, reset: e.resetIso }));
+  agyCache.breakdown = entries.map((e) => ({ name: e.label, pct: e.usedPct }));
+  const lastH = agyHist[agyHist.length - 1];
+  const changed = !lastH || (now - lastH.t >= 30000) ||
+    Math.abs((agyCache.fiveHour || 0) - (lastH.f || 0)) >= 0.5 ||
+    Math.abs((agyCache.sevenDay || 0) - (lastH.s || 0)) >= 0.5;
+  if (changed) {
+    agyHist.push({ t: now, f: agyCache.fiveHour, s: agyCache.sevenDay, fw: winId(agyCache.resets.fiveHour), sw: winId(agyCache.resets.sevenDay) });
+    while (agyHist.length && now - agyHist[0].t > HIST_MS) agyHist.shift();
+  }
+  agyCache.eta = {
+    fiveHour: computeEta(agyHist, 'f', 'fw', 45 * 60000, agyCache.fiveHour, agyCache.resets.fiveHour),
+    sevenDay: computeEta(agyHist, 's', 'sw', 6 * 3600e3, agyCache.sevenDay, agyCache.resets.sevenDay),
+  };
+  agyCache.state = 'ok'; agyCache.message = ''; agyLastAttemptOk = true;
+  try { // remember last good reading across restarts (numbers only, no tokens or emails)
+    fs.writeFileSync(AGY_LAST_FILE, JSON.stringify({
+      fiveHour: agyCache.fiveHour, sevenDay: agyCache.sevenDay, resets: agyCache.resets,
+      fetchedAt: agyCache.fetchedAt, breakdown: agyCache.breakdown, models: agyCache.models,
+      eta: agyCache.eta, planTier: agyCache.planTier,
+    }));
+  } catch (_) {}
+  return true;
+}
+
+function validResetIso(iso) {
+  if (typeof iso !== 'string') return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) && ms > 86400000 ? iso : null; // ignore 1970-01-01 epoch placeholder for untouched pools
+}
+
+function pollAgy() {
+  return new Promise((resolve) => {
+    execFile(AGY_BIN, ['usage', '--json'], { timeout: 15000, windowsHide: true, maxBuffer: 512 * 1024 }, (err, out, stderr) => {
+      if (err) {
+        agyLastAttemptOk = false;
+        const msg = String((stderr || err.message || '')).trim();
+        if (err.code === 'ENOENT') {
+          if (!agyCache.fetchedAt) { agyCache.state = 'nodata'; agyCache.message = 'agy CLI not found'; }
+        } else if (/auth|login|sign.?in|credential/i.test(msg)) {
+          agyCache.state = 'relogin'; agyCache.message = 'agy auth required';
+        } else {
+          if (!agyCache.fetchedAt) agyCache.state = 'error';
+          agyCache.message = msg.slice(0, 120) || 'agy usage failed';
+        }
+        return resolve();
+      }
+      let j = null;
+      try { j = JSON.parse(String(out || '').trim()); } catch (_) {}
+      const groups = j && j.command && j.command.data && Array.isArray(j.command.data.groups) ? j.command.data.groups : null;
+      if (!groups) {
+        agyLastAttemptOk = false;
+        if (!agyCache.fetchedAt) { agyCache.state = 'nodata'; agyCache.message = 'no quota groups'; }
+        return resolve();
+      }
+      const now = Date.now(), entries = [];
+      for (const grp of groups) {
+        const gName = grp && typeof grp.name === 'string' ? grp.name : '';
+        const buckets = grp && Array.isArray(grp.buckets) ? grp.buckets : [];
+        for (const b of buckets) {
+          if (!b || typeof b.remaining_fraction !== 'number' || !Number.isFinite(b.remaining_fraction)) continue;
+          const usedPct = Math.max(0, Math.min(100, (1 - b.remaining_fraction) * 100));
+          const kind = b.window === '5h' || /5h|five.?hour/i.test(b.id || '') ? 'fiveHour' : 'sevenDay';
+          const fam = /3p/i.test(b.id || '') || /claude|gpt/i.test(gName) ? '3p'
+            : /gemini/i.test(b.id || '') || /gemini/i.test(gName) ? 'gemini' : '';
+          entries.push({
+            key: String(b.id || gName),
+            family: fam,
+            label: niceAgyBucketName(b.id, gName, kind),
+            kind,
+            usedPct,
+            resetIso: validResetIso(b.reset_time),
+          });
+        }
+      }
+      if (!applyAgyQuotaEntries(entries, now)) {
+        agyLastAttemptOk = false;
+        if (!agyCache.fetchedAt) { agyCache.state = 'nodata'; agyCache.message = 'no quota buckets'; }
+      }
+      resolve();
+    });
+  });
+}
+
+function ingestAgyStatus(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
+  const now = Date.now();
+  const wsDir = b.workspace && typeof b.workspace === 'object' ? (b.workspace.project_dir || b.workspace.current_dir) : '';
+  const cwd = (typeof wsDir === 'string' && wsDir) ? wsDir : (typeof b.cwd === 'string' && b.cwd ? b.cwd : '');
+  if (cwd) { agyCwd = cwd.slice(0, 500); agyCache.project = baseName(agyCwd); }
+  if (b.model && typeof b.model === 'object') {
+    const mn = b.model.display_name || b.model.id;
+    if (typeof mn === 'string' && mn) agyCache.activeModel = mn.slice(0, 80);
+  }
+  if (typeof b.plan_tier === 'string' && b.plan_tier) agyCache.planTier = b.plan_tier.slice(0, 40);
+  if (b.context_window && typeof b.context_window === 'object' && typeof b.context_window.used_percentage === 'number' && Number.isFinite(b.context_window.used_percentage)) {
+    agyCache.contextPct = Math.max(0, Math.min(100, b.context_window.used_percentage));
+  }
+  if (b.cost && typeof b.cost === 'object' && typeof b.cost.total_usd === 'number' && Number.isFinite(b.cost.total_usd) && b.cost.total_usd >= 0) {
+    agyCache.costUsd = Math.round(b.cost.total_usd * 10000) / 10000;
+  }
+  agyCache.lastActivity = new Date(now).toISOString();
+
+  if (b.quota && typeof b.quota === 'object' && !Array.isArray(b.quota)) {
+    const entries = [];
+    for (const [k, v] of Object.entries(b.quota)) {
+      if (!v || typeof v !== 'object' || v.disabled === true) continue;
+      if (typeof v.remaining_fraction !== 'number' || !Number.isFinite(v.remaining_fraction)) continue;
+      const usedPct = Math.max(0, Math.min(100, (1 - v.remaining_fraction) * 100));
+      let resetIso = validResetIso(v.reset_time);
+      if (!resetIso && typeof v.reset_in_seconds === 'number' && Number.isFinite(v.reset_in_seconds) && v.reset_in_seconds > 0) {
+        resetIso = new Date(now + v.reset_in_seconds * 1000).toISOString();
+      }
+      const remSec = typeof v.reset_in_seconds === 'number' && Number.isFinite(v.reset_in_seconds)
+        ? v.reset_in_seconds
+        : (resetIso ? (Date.parse(resetIso) - now) / 1000 : null);
+      let kind = 'sevenDay';
+      if (/5h|five.?hour|hourly|short/i.test(k)) kind = 'fiveHour';
+      else if (/week|7d/i.test(k)) kind = 'sevenDay';
+      else if (remSec != null && remSec <= 6 * 3600) kind = 'fiveHour';
+      const fam = /3p|claude|gpt/i.test(k) ? '3p' : /gemini/i.test(k) ? 'gemini' : '';
+      entries.push({ key: k, family: fam, label: niceAgyBucketName(k, '', kind), kind, usedPct, resetIso });
+    }
+    applyAgyQuotaEntries(entries, now);
+  }
+  return true;
+}
+
+function ingestAgyActivity(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
+  const cwd = (typeof b.cwd === 'string' && b.cwd) ? b.cwd : (typeof b.workspacePath === 'string' && b.workspacePath ? b.workspacePath : '');
+  if (cwd) { agyCwd = cwd.slice(0, 500); agyCache.project = baseName(agyCwd); }
+  if (typeof b.model === 'string' && b.model) agyCache.activeModel = b.model.slice(0, 80);
+  agyCache.lastActivity = new Date().toISOString();
+  if (Date.now() - lastAgyScanAt > 5000) {
+    try { scanAgyActivity(); } catch (_) {}
+  }
+  return true;
 }
 
 async function poll() {
@@ -749,23 +1037,51 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === 'POST' && p === '/agy-status') {
+    // Called by agy-status-hook.js (Antigravity CLI statusLine): documented quota + session telemetry.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 16 * 1024, (b) => {
+      res.writeHead(ingestAgyStatus(b) ? 204 : 400).end();
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/agy-activity') {
+    // Called by agy-activity-hook.js (global ~/.gemini/config/hooks.json across App, CLI, IDE).
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 4 * 1024, (b) => {
+      res.writeHead(ingestAgyActivity(b) ? 204 : 400).end();
+    });
+    return;
+  }
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   if (p === '/data') {
+    const codexAge = codexUsage.fetchedAt ? Date.now() - Date.parse(codexUsage.fetchedAt) : Infinity;
+    const codexData = { fiveHour: null, sevenDay: null, resets: {}, models: [],
+      ...codexUsage, stale: codexUsage.state !== 'ok' || codexAge > STALE_MS };
     if (new URLSearchParams(req.url.split('?')[1]).get('provider') === 'codex') {
-      const age = codexUsage.fetchedAt ? Date.now() - Date.parse(codexUsage.fetchedAt) : Infinity;
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ fiveHour: null, sevenDay: null, resets: {}, models: [],
-        ...codexUsage, stale: codexUsage.state !== 'ok' || age > STALE_MS }));
+      res.end(JSON.stringify(codexData));
       return;
     }
     const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
-    const out = {
+    const claudeData = {
       fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
       fetchedAt: cache.fetchedAt, lastActivity: cache.lastActivity, project: cache.project,
       breakdown: cache.breakdown, models: cache.models, activity, eta: cache.eta,
       state: cache.state, message: cache.message,
       stale: !lastAttemptOk || age > STALE_MS,
     };
+    const agyAge = agyCache.fetchedAt ? Date.now() - Date.parse(agyCache.fetchedAt) : Infinity;
+    const agyData = {
+      fiveHour: agyCache.fiveHour, sevenDay: agyCache.sevenDay, resets: agyCache.resets,
+      fetchedAt: agyCache.fetchedAt, lastActivity: agyCache.lastActivity, project: agyCache.project,
+      breakdown: agyCache.breakdown, models: agyCache.models, activity: agyActivity, eta: agyCache.eta,
+      state: agyCache.state, message: agyCache.message,
+      stale: !agyLastAttemptOk || agyAge > AGY_STALE_MS,
+      planTier: agyCache.planTier, contextPct: agyCache.contextPct,
+      costUsd: agyCache.costUsd, activeModel: agyCache.activeModel,
+    };
+    const out = { ...claudeData, providers: { claude: claudeData, codex: codexData, antigravity: agyData } };
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(out));
   } else if (p === '/context') {
@@ -773,12 +1089,20 @@ const server = http.createServer((req, res) => {
     expirePending();
     const ask = pending.length ? publicAsk(pending[0]) : null; // oldest first
     const askWaiting = Math.max(0, pending.length - 1);
-    gitStatus(projectCwd).then((git) => {
+    Promise.all([gitStatus(projectCwd), gitStatus(agyCwd)]).then(([gitClaude, gitAgy]) => {
       const fresh = Date.now() - ctx.t < 5000; // helper alive?
+      const clTs = cache.lastActivity ? Date.parse(cache.lastActivity) || 0 : 0;
+      const agTs = agyCache.lastActivity ? Date.parse(agyCache.lastActivity) || 0 : 0;
+      const recentProvider = agTs > clTs ? 'antigravity' : 'claude';
+      const devProvider = fresh ? ctx.devProvider : null;
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
-        usageProvider: fresh ? ctx.usageProvider : 'claude',
-        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit, ask, askWaiting }));
+      res.end(JSON.stringify({
+        app: fresh ? ctx.app : null, devProvider, recentProvider, usageProvider: devProvider || 'claude',
+        locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
+        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh,
+        git: gitClaude, gitByProvider: { claude: gitClaude, antigravity: gitAgy },
+        commit, ask, askWaiting,
+      }));
     });
   } else if (p === '/skills') {
     const out = {
@@ -804,10 +1128,15 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log('usage-panel on http://127.0.0.1:' + PORT + ' -> ' + new URL(API_URL).host);
   startHelper();
-  const scan = () => { try { scanActivity(); } catch (e) { console.error('scan failed:', e.message); } };
+  const scan = () => {
+    try { scanActivity(); } catch (e) { console.error('scan failed:', e.message); }
+    try { scanAgyActivity(); } catch (e) { console.error('agy scan failed:', e.message); }
+  };
   scan(); setInterval(scan, 60000); // local files only, no API calls
   const loop = () => poll().finally(() => setTimeout(loop, backoffMs || POLL_MS));
   loop();
   const codexLoop = () => pollCodex().finally(() => setTimeout(codexLoop, POLL_MS));
   codexLoop();
+  const agyLoop = () => pollAgy().finally(() => setTimeout(agyLoop, POLL_MS));
+  agyLoop();
 });
