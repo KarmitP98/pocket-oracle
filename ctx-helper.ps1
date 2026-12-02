@@ -88,6 +88,47 @@ function Apply-Cmd($c) {
   } catch {}
 }
 
+$termHosts = @('windowsterminal', 'wt', 'cmd', 'powershell', 'pwsh', 'conhost', 'code', 'cursor', 'alacritty', 'wezterm-gui', 'mintty')
+$lastDevPid = 0; $lastDevProv = $null
+
+function Get-DevProvider($fgPid, $fgApp) {
+  if (-not $fgApp) { return $null }
+  $la = $fgApp.ToLowerInvariant()
+  if ($la -eq 'antigravity' -or $la -eq 'agy') { return 'antigravity' }
+  if ($la -eq 'claude') { return 'claude' }
+  if ($termHosts -notcontains $la) { return $null }
+  try {
+    # Fast path: skip CIM query if neither CLI is running at all.
+    $targets = @(Get-Process -Name agy, claude -ErrorAction SilentlyContinue)
+    if ($targets.Count -eq 0) { return $null }
+    $procs = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name
+    $parentMap = @{}
+    foreach ($p in $procs) { $parentMap[[int]$p.ProcessId] = [int]$p.ParentProcessId }
+    $hasAgy = $false; $hasClaude = $false
+    foreach ($p in $procs) {
+      $pn = [string]$p.Name
+      $isAgy = $pn -ieq 'agy.exe' -or $pn -ieq 'agy'
+      $isClaude = $pn -ieq 'claude.exe' -or $pn -ieq 'claude'
+      if (-not $isAgy -and -not $isClaude) { continue }
+      $cur = [int]$p.ProcessId
+      for ($d = 0; $d -lt 12; $d++) {
+        if ($cur -eq $fgPid) {
+          if ($isAgy) { $hasAgy = $true }
+          if ($isClaude) { $hasClaude = $true }
+          break
+        }
+        if (-not $parentMap.ContainsKey($cur)) { break }
+        $nxt = $parentMap[$cur]
+        if ($nxt -le 0 -or $nxt -eq $cur) { break }
+        $cur = $nxt
+      }
+    }
+    if ($hasAgy -and -not $hasClaude) { return 'antigravity' }
+    if ($hasClaude -and -not $hasAgy) { return 'claude' }
+  } catch {}
+  return $null
+}
+
 $media = $null; $n = 0; $tick = 0
 while ($true) {
   if ($CmdFile -and (Test-Path $CmdFile)) {
@@ -96,16 +137,24 @@ while ($true) {
   if ($tick -le 0) {
     if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid)) { break }
     $fg = [W]::GetForegroundWindow()
-    $app = $null; $locked = $false
+    $app = $null; $locked = $false; $devProvider = $null
     if ($fg -eq [IntPtr]::Zero) { $locked = $true }
     else {
       $procId = 0; [void][W]::GetWindowThreadProcessId($fg, [ref]$procId)
       $app = (Get-Process -Id $procId).ProcessName
       if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
+      else {
+        $la = if ($app) { $app.ToLowerInvariant() } else { '' }
+        if ($la -eq 'antigravity' -or $la -eq 'agy' -or $la -eq 'claude' -or $procId -ne $lastDevPid -or ($n % 2 -eq 0)) {
+          $lastDevProv = Get-DevProvider ([int]$procId) $app
+          $lastDevPid = [int]$procId
+        }
+        $devProvider = $lastDevProv
+      }
     }
     if ($n % 2 -eq 0) { $media = Get-Media }
     $n++
-    $o = @{ app = $app; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
+    $o = @{ app = $app; devProvider = $devProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
     [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
     $tick = 4
   }

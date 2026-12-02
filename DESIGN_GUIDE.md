@@ -194,6 +194,15 @@ Full-screen priority screens (`#vQuestion`, `#vCommit`) replace the dashboard wh
 something needs attention. They reuse header + card patterns. Follow the existing
 grid-rows structure and the `.view.on` enter animation.
 
+### 6.7 Provider pill — `.prov`
+Compact tappable pill (`border-radius:99px`, `1px solid #34343f`, button chrome
+`linear-gradient(180deg,#26262e,#16161b)`, `font-size:3.2vmin`, uppercase
+`letter-spacing:.2vmin`, `#b3b0a4` text) placed in the Dev header to show and
+cycle the active AI provider (`CLAUDE` / `ANTIGRAVITY`). When manually pinned,
+add `.pinned` (`border-color:#6fd0ff;color:#6fd0ff`) using the existing focus/ask
+accent token. Uses `-webkit-tap-highlight-color:transparent` and reverses the
+button chrome gradient on `:active`.
+
 ---
 
 ## 7. Motion

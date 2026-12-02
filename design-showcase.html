@@ -100,6 +100,10 @@
       background:linear-gradient(180deg,#26262e,#16161b);box-shadow:0 .4vmin 1.2vmin rgba(0,0,0,.5);
       font-size:30px;font-weight:600;color:#ece9df}
   .toast{display:inline-block;background:#1d1d25;border:1px solid #34343f;border-radius:30px;padding:12px 30px;font-size:15px}
+  .prov{display:inline-flex;align-items:center;gap:6px;border:1px solid #34343f;border-radius:99px;padding:6px 14px;
+        background:linear-gradient(180deg,#26262e,#16161b);font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;
+        text-transform:uppercase;color:#b3b0a4;cursor:pointer}
+  .prov.pinned{border-color:#6fd0ff;color:#6fd0ff}
 
   /* permission option samples */
   .qopts{display:flex;flex-direction:column;gap:12px;max-width:520px}
@@ -213,8 +217,10 @@
       <div class="vb">&minus;</div>
       <div class="vb">+</div>
       <span class="toast">Mode pinned: media</span>
+      <button class="prov" type="button">Claude</button>
+      <button class="prov pinned" type="button">Antigravity &middot; pin</button>
     </div>
-    <p class="note">Primary action = accent-filled <span class="mono">.cb.main</span> with glow. Secondary = glass card. Volume = dark round <span class="mono">.vb</span>. Icon controls need <span class="mono">aria-label</span>.</p>
+    <p class="note">Primary action = accent-filled <span class="mono">.cb.main</span> with glow. Secondary = glass card. Volume = dark round <span class="mono">.vb</span>. Provider pill = <span class="mono">.prov</span> (<span class="mono">.pinned</span> uses <span class="mono">#6fd0ff</span>). Icon controls need <span class="mono">aria-label</span>.</p>
   </section>
 
   <section>

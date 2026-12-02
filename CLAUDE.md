@@ -5,8 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Pocket Oracle ("usage-panel"): turns an old Android phone into a context-aware
-second screen for a Windows laptop. Shows Claude Code usage (5-hour + weekly
-rings), laptop vitals, now-playing media and volume. Windows-only, zero npm
+second screen for a Windows laptop. Shows Claude Code and Google Antigravity
+usage (5-hour + weekly rings, auto-switching based on which tool is active),
+laptop vitals, now-playing media and volume. Windows-only, zero npm
 dependencies.
 
 ## Front-end design — HARD GATE (read before ANY UI change)
@@ -46,7 +47,7 @@ same as a failing build.
 
 - Run server alone (laptop only): `node server.js` then open <http://localhost:8080>
 - Full launch + phone link: `powershell -ExecutionPolicy Bypass -File start.ps1`
-- Preview UI with fake data, no server: open `index.html?demo=1&mode=dev` (or `media` / `idle`)
+- Preview UI with fake data, no server: open `index.html?demo=1&mode=dev` (or `media` / `idle`, plus `&provider=antigravity`)
 
 No build, no lint, no test suite. Verify changes by eye in demo mode, or against
 a live `node server.js`.
@@ -68,9 +69,10 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   ES5-style). Portrait only. Three screens: Dev / Media / Idle, chosen by
   `decideMode()` from `/context`. ~625 lines.
 - **ctx-helper.ps1** — long-running PowerShell child spawned by `startHelper()`.
-  Emits one JSON line/sec (foreground app NAME only — never window titles — idle
-  seconds, media session, volume). Also applies volume commands the server drops
-  in `.vol-cmd.json`. Auto-restarts if it dies.
+  Emits one JSON line/sec (foreground app NAME only — never window titles —
+  privacy-safe `devProvider` hint (`claude` | `antigravity` via foreground app or
+  terminal child-process PID walk), idle seconds, media session, volume). Also
+  applies volume commands the server drops in `.vol-cmd.json`. Auto-restarts if it dies.
 - **mediakey.ps1** — one-shot: presses play/pause/next/prev.
 - **start.ps1** — launcher. Starts server FIRST (so panel works even if adb
   hangs/missing), then keeps the phone link alive: re-applies `adb reverse` every
@@ -79,12 +81,14 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
 ### Server endpoints
 
 - `GET /` — serves index.html
-- `GET /data` — usage rings, resets, breakdown, per-model, activity, eta, state, stale flag
-- `GET /context` — foreground app, locked, idle, media, vol, git branch/dirty
+- `GET /data` — usage rings, resets, breakdown, per-model, activity, eta, state, stale flag (legacy top-level Claude fields + `providers: { claude, antigravity }`)
+- `GET /context` — foreground app, `devProvider`, `recentProvider`, locked, idle, media, vol, git (`git` + `gitByProvider`)
 - `GET /laptop` — CPU / mem / uptime / battery (on demand)
 - `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /relogin` — actions
   (`/relogin` opens a laptop terminal running `claude auth login`; surfaced in the
   UI only when state is `relogin`)
+- `POST /agy-status`, `POST /agy-activity` — Antigravity telemetry ingestion
+  (gated on `X-Panel: 1`, called by `agy-status-hook.js` and `agy-activity-hook.js`)
 - `POST /question` + `POST /permission` (both held open), `POST /answer`,
   `POST /decide`, `POST /question-clear` — Claude ask sync, see below. `/context`
   carries the oldest pending `ask` (`kind` question|permission) and `askWaiting`.
@@ -127,8 +131,25 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   `*.jsonl` under `~/.claude/projects`, tracking file position per file. Dedupes
   streamed assistant messages by message id, keeping the fullest `output_tokens`
   snapshot. Aggregates today/week token + message tallies per model.
+- **Antigravity usage & activity** (`pollAgy`, `agy-status-hook.js`, `agy-activity-hook.js`,
+  `install-agy-hooks.js`, `scanAgyActivity`): uses documented Antigravity
+  surfaces only (never reads OS keyrings or undocumented Google endpoints).
+  - *Quota polling* (`pollAgy`): runs `agy usage --json` (Antigravity CLI v1.5.22+,
+    zero tokens consumed, no conversation started) every `POLL_MS` (120s), parses
+    `command.data.groups[].buckets[]`, converts `remaining_fraction` to `% used`,
+    updates `agyHist` for ETA, and persists last good reading to `.last-agy-usage.json`.
+  - *CLI statusLine push* (`POST /agy-status`): optional `agy` CLI `statusLine`
+    hook (installed in `~/.gemini/antigravity-cli/settings.json` with
+    `stack_with_default: true`) pushes real-time `quota`, `context_window`,
+    `model`, `plan_tier`, and `cost` while using `agy` CLI.
+  - *Workspace & turns* (`POST /agy-activity`): global `~/.gemini/config/hooks.json`
+    (`SessionStart`, `PostInvocation`, `Stop`) reports `cwd` and `modelName`
+    across Antigravity App 2.0, CLI, and IDE.
+  - *Local transcripts* (`scanAgyActivity`): incrementally tails documented
+    `transcript.jsonl` files under `~/.gemini/antigravity{,-cli,-ide}/brain/*/.system_generated/logs/`
+    (`PLANNER_RESPONSE` entries) for today/week token + message tallies.
 - **ETA** (`computeEta`): linear slope of utilization over recent samples in
-  `hist`, scoped to the current reset window; returns safe / hit / unknown.
+  `hist` / `agyHist`, scoped to the current reset window; returns safe / hit / unknown.
 
 ## Conventions and constraints
 
@@ -145,10 +166,10 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   `/decide` only accepts the index of an option the hook offered. The phone can only ever answer a request that a laptop hook raised.
 - **index.html stays one self-contained file** served verbatim; demo mode
   (`?demo=1`) must keep working without a server.
-- Runtime files `.last-usage.json` and `.vol-cmd.json` are gitignored state, not
+- Runtime files `.last-usage.json`, `.last-agy-usage.json`, and `.vol-cmd.json` are gitignored state, not
   config. `mockups/` is old landscape design exploration, also gitignored.
 
 ## Configuration
 
-Env vars: `PORT` (8080), `POLL_MS` (120000), `CLAUDE_DIR` (`~/.claude`),
-`USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file).
+Env vars: `PORT` (8080), `POLL_MS` (120000), `CLAUDE_DIR` (`~/.claude`), `GEMINI_DIR` (`~/.gemini`),
+`AGY_BIN` (`agy`), `USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file).

@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Claude usage</title>
+<title>Pocket Oracle</title>
 <style>
   /* Portrait only. 1vmin = 1% of screen width in portrait. */
   *{box-sizing:border-box;margin:0}
@@ -48,6 +48,12 @@
   .conn.warn{color:#f5b942}.conn.bad{color:#ff6b6b}
   .conn.relogin{cursor:pointer;text-decoration:underline;text-underline-offset:.5vmin}
   .conn.relogin:active{opacity:.6}
+  .provrow{display:flex;justify-content:flex-end;align-items:center;gap:1.4vmin;margin-bottom:.8vmin}
+  .prov{display:inline-flex;align-items:center;gap:1vmin;border:1px solid #34343f;border-radius:99px;padding:.8vmin 2.4vmin;
+        background:linear-gradient(180deg,#26262e,#16161b);font:inherit;font-size:3.2vmin;font-weight:700;letter-spacing:.2vmin;
+        text-transform:uppercase;color:#b3b0a4;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+  .prov:active{background:linear-gradient(180deg,#16161b,#26262e)}
+  .prov.pinned{border-color:#6fd0ff;color:#6fd0ff}
   @keyframes cmspin{to{transform:rotate(360deg)}}
   #cmSpin{display:inline-block;animation:cmspin 1s linear infinite;color:#d7a56a;font-size:3.2vmin}
   #vCommit.done #cmSpin{display:none}
@@ -238,7 +244,11 @@
   <div class="view" id="vDev">
     <div class="card hdr tap" id="tK">
       <div class="clock" id="clk">--:--</div>
-      <div class="hr"><div class="date" id="dt"></div><div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div></div>
+      <div class="hr">
+        <div class="provrow"><button class="prov" id="provBtn" type="button" aria-label="Switch active provider">Claude</button></div>
+        <div class="date" id="dt"></div>
+        <div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div>
+      </div>
     </div>
     <div class="card rcard u5 tap" id="row5">
       <div class="ringHost" data-n="5"></div>
@@ -361,24 +371,38 @@
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="mDet"><div class="panel">
-  <div class="ph"><span class="t">Details</span><button class="x">Close</button></div>
+  <div class="ph"><span class="t" id="detTitle">Details</span><button class="x">Close</button></div>
   <div class="pb">
-    <div class="sec"><h3>Weekly by model</h3><div id="detModels"></div></div>
+    <div class="sec"><h3 id="detModH">Weekly by model</h3><div id="detModels"></div></div>
     <div class="sec"><h3>Activity</h3><div id="detAct"></div></div>
   </div></div></div>
 <script>
-/* Demo mode: open index.html?demo=1[&mode=dev|media|idle] to preview the UI with fake sample data (no server needed). */
+/* Demo mode: open index.html?demo=1[&mode=dev|media|idle][&provider=claude|antigravity] to preview the UI with fake sample data (no server needed). */
 var Q=new URLSearchParams(location.search), DEMO=Q.has('demo');
 if(DEMO){
   window.fetch=function(u){
     var now=Date.now(),iso=function(ms){return new Date(now+ms).toISOString()},body={};
-    if(/\/data/.test(u))body={fiveHour:52,sevenDay:17,resets:{fiveHour:iso(2.2*3600e3),sevenDay:iso(3.4*864e5)},fetchedAt:iso(-20e3),state:'ok',stale:false,
-      eta:{fiveHour:{status:'safe',ms:null},sevenDay:{status:'safe',ms:null}},project:'my-project',lastActivity:iso(-2*60e3),
-      breakdown:[{name:'Claude Code',pct:17},{name:'Chats',pct:0}],models:[],
-      activity:{today:{msgs:96,out:62000,inp:640000,cache:12200000,sessions:2,projects:[{name:'my-project',msgs:72}]},week:{msgs:607,out:522000,inp:2050000,cache:159500000,sessions:5,projects:[]},
-      byModel:[{model:'claude-sonnet-5-5',todayMsgs:90,todayOut:60000,weekMsgs:582,weekOut:510000}]}};
-    else if(/\/context/.test(u)){body={helper:true,app:'code',locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
-      media:{title:'Midnight City',artist:'M83',album:"Hurry Up, We're Dreaming",status:'Playing',pos:83,end:243}};
+    if(/\/data/.test(u)){
+      var cl={fiveHour:52,sevenDay:17,resets:{fiveHour:iso(2.2*3600e3),sevenDay:iso(3.4*864e5)},fetchedAt:iso(-20e3),state:'ok',stale:false,
+        eta:{fiveHour:{status:'safe',ms:null},sevenDay:{status:'safe',ms:null}},project:'my-project',lastActivity:iso(-2*60e3),
+        breakdown:[{name:'Claude Code',pct:17},{name:'Chats',pct:0}],models:[],
+        activity:{today:{msgs:96,out:62000,inp:640000,cache:12200000,sessions:2,projects:[{name:'my-project',msgs:72}]},week:{msgs:607,out:522000,inp:2050000,cache:159500000,sessions:5,projects:[]},
+        byModel:[{model:'claude-sonnet-5-5',todayMsgs:90,todayOut:60000,weekMsgs:582,weekOut:510000}]}};
+      var ag={fiveHour:28,sevenDay:11,resets:{fiveHour:iso(3.5*3600e3),sevenDay:iso(5.1*864e5)},fetchedAt:iso(-15e3),state:'ok',stale:false,
+        eta:{fiveHour:{status:'safe',ms:null},sevenDay:{status:'safe',ms:null}},project:'usage-panel',lastActivity:iso(-45e3),
+        planTier:'Pro',contextPct:18,costUsd:0.42,activeModel:'Gemini 4 Neon (High)',
+        breakdown:[{name:'Gemini 5h',pct:28},{name:'Gemini Weekly',pct:11},{name:'Claude Weekly',pct:4}],
+        models:[{name:'Gemini 5h',pct:28,reset:iso(3.5*3600e3)},{name:'Gemini Weekly',pct:11,reset:iso(5.1*864e5)},{name:'Claude Weekly',pct:4,reset:iso(5.1*864e5)}],
+        activity:{today:{msgs:42,out:38400,inp:412000,cache:3100000,sessions:3,projects:[]},week:{msgs:214,out:198000,inp:1840000,cache:18400000,sessions:6,projects:[]},
+        byModel:[{model:'gemini-4-neon-high',todayMsgs:28,todayOut:29200,weekMsgs:150,weekOut:152000},{model:'gemini-4-hydrogen',todayMsgs:14,todayOut:9200,weekMsgs:64,weekOut:46000}]}};
+      body=Object.assign({},cl,{providers:{claude:cl,antigravity:ag}});
+    }else if(/\/context/.test(u)){
+      var dp=Q.get('provider')==='antigravity'?'antigravity':'claude';
+      body={helper:true,app:dp==='antigravity'?'Antigravity':'code',devProvider:dp,recentProvider:dp,locked:false,idleSec:3,
+        git:{branch:'main',dirty:3,ahead:1,behind:0},
+        gitByProvider:{claude:{branch:'main',dirty:3,ahead:1,behind:0},antigravity:{branch:'antigravity_usage',dirty:2,ahead:0,behind:0}},
+        vol:{level:40,muted:false},
+        media:{title:'Midnight City',artist:'M83',album:"Hurry Up, We're Dreaming",status:'Playing',pos:83,end:243}};
       if(Q.get('mode')==='permission'){body.ask={id:'demo:p',kind:'permission',tool:'Bash',where:'my-project',
         detail:'# Remove build output\nrm -rf dist node_modules/.cache',options:[{label:'Yes',tone:'allow'}].concat(Q.has('norule')?[]:[
           {label:"Yes, and don't ask again for: rm -rf dist *",tone:'allow'},{label:'Yes, and switch to auto mode',tone:'allow'}]).concat([{label:'No',tone:'deny'}])};body.askWaiting=Q.has('queue')?2:0}
@@ -394,7 +418,7 @@ if(DEMO){
     return Promise.resolve({ok:true,json:function(){return Promise.resolve(body)}});
   };
 }
-var STALE_MS=180000, H5=5*3600e3, H7=7*86400e3, IDLE_SEC=120;
+var STALE_MS=180000, AGY_STALE_MS=360000, H5=5*3600e3, H7=7*86400e3, IDLE_SEC=120;
 var MEDIA_APPS={spotify:1,applemusic:1,music:1,itunes:1,vlc:1,wmplayer:1,musicbee:1,foobar2000:1,mpv:1,'microsoft.media.player':1};
 function $(i){return document.getElementById(i)}
 function qa(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
@@ -468,10 +492,48 @@ function renderLap(s){
 }
 function lapPoll(){fetch('/laptop',{cache:'no-store'}).then(function(r){return r.json()}).then(renderLap).catch(function(){})}
 
-/* ---- context: which app is in front, idle, media, git ---- */
+/* ---- context: which app is in front, idle, media, git, active dev provider ---- */
 var ctx=null, ctxAt=0, curMode=null, pending=null, pendingSince=0;
+var curProvider='claude', pendProv=null, pendProvSince=0, provInited=false, seenDirectProv=false;
+var demoProv=(DEMO&&(Q.get('provider')==='antigravity'||Q.get('provider')==='claude'))?Q.get('provider'):null;
 var SWITCH_HOLD_MS=2000; // a new candidate app must stay in front this long before the screen switches (poll-rate independent)
 function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle'||p==='skills')?p:null}
+function pinnedProvider(){
+  if(DEMO)return demoProv;
+  var p=null;try{p=localStorage.getItem('panelProvider')}catch(e){}
+  return(p==='claude'||p==='antigravity')?p:null;
+}
+function candidateProvider(c){
+  if(c&&(c.devProvider==='claude'||c.devProvider==='antigravity'))return c.devProvider;
+  if(seenDirectProv)return curProvider; // stay sticky when moving to a neutral app
+  if(c&&(c.recentProvider==='claude'||c.recentProvider==='antigravity'))return c.recentProvider;
+  return curProvider||'claude';
+}
+function setProvider(p){
+  if(p===curProvider)return;
+  curProvider=p;
+  render();
+}
+function decideProvider(){
+  var pin=pinnedProvider();
+  if(pin){pendProv=null;provInited=true;setProvider(pin);return}
+  if(ctx&&(ctx.devProvider==='claude'||ctx.devProvider==='antigravity'))seenDirectProv=true;
+  var c=candidateProvider(ctx);
+  if(!provInited){provInited=true;pendProv=null;setProvider(c);return}
+  if(c===curProvider){pendProv=null;return}
+  var now=Date.now();
+  if(c!==pendProv){pendProv=c;pendProvSince=now;return}
+  if(now-pendProvSince>=SWITCH_HOLD_MS){pendProv=null;setProvider(c)}
+}
+function cycleProvider(e){
+  if(e)e.stopPropagation();
+  var order=['auto','claude','antigravity'],cur=pinnedProvider()||'auto',nx=order[(order.indexOf(cur)+1)%order.length];
+  if(DEMO){demoProv=nx==='auto'?null:nx}
+  else{try{if(nx==='auto')localStorage.removeItem('panelProvider');else localStorage.setItem('panelProvider',nx)}catch(x){}}
+  if(nx==='auto')seenDirectProv=false;
+  toast(nx==='auto'?'Provider: auto':'Provider pinned: '+(nx==='antigravity'?'Antigravity':'Claude'));
+  decideProvider();render();
+}
 var BROWSERS={chrome:1,msedge:1,firefox:1,brave:1,opera:1,vivaldi:1,arc:1};
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
 function candidate(c){
@@ -657,8 +719,8 @@ function ctxPoll(){
     ctx=c;ctxAt=Date.now();
     if(c&&c.ask&&c.ask.id===qAnsweredId)c.ask=null; // a poll that was in flight when we answered
     if(c&&c.media&&c.media.status==='Playing')pausedSince=null;else if(pausedSince===null)pausedSince=Date.now();
-    renderQuestion();decideMode();renderMedia();renderVol();renderCommit();render();
-  }).catch(function(){ctx=null;decideMode()});
+    renderQuestion();decideMode();decideProvider();renderMedia();renderVol();renderCommit();render();
+  }).catch(function(){ctx=null;decideMode();decideProvider()});
 }
 function cycleMode(e){
   if(e)e.stopPropagation();
@@ -669,6 +731,7 @@ function cycleMode(e){
 }
 qa('.cyc').forEach(function(e){e.onclick=cycleMode});
 $('tK').onclick=cycleMode;
+$('provBtn').onclick=cycleProvider;
 
 /* ---- Media view ---- */
 var posKey=null, posSince=0, posOK=false;
@@ -749,36 +812,66 @@ $('vDown').onclick=function(e){e.stopPropagation();vol.level=Math.max(0,(vol.lev
 
 /* ---- main render ---- */
 var last=null, offline=false;
+function activeData(){
+  if(!last)return null;
+  if(last.providers&&last.providers[curProvider])return last.providers[curProvider];
+  return last;
+}
 function gitText(){
-  var g=ctx&&ctx.git;if(!g||!g.branch)return '';
+  var g=(ctx&&ctx.gitByProvider&&ctx.gitByProvider[curProvider])||(curProvider==='claude'&&ctx&&ctx.git)||null;
+  if(!g||!g.branch)return '';
   return g.branch+(g.dirty?' ±'+g.dirty:'')+(g.ahead?' ↑'+g.ahead:'')+(g.behind?' ↓'+g.behind:'');
 }
 function render(){
-  if(!last)return;
-  $('g').className='wrap'+(!last.fetchedAt&&last.state!=='error'&&last.state!=='relogin'?' loading':'');
-  var d=last, age=d.fetchedAt?Date.now()-Date.parse(d.fetchedAt):Infinity;
-  var stale=d.stale||age>STALE_MS||offline, R=d.resets||{}, E=d.eta||{};
+  var pb=$('provBtn'), isAgy=curProvider==='antigravity', pp=pinnedProvider();
+  if(pb){
+    pb.textContent=(isAgy?'Antigravity':'Claude')+(pp?' · pin':'');
+    pb.className='prov'+(pp?' pinned':'');
+  }
+  var d=activeData();
+  if(!d)return;
+  $('g').className='wrap'+(!d.fetchedAt&&!isAgy&&d.state!=='error'&&d.state!=='relogin'?' loading':'');
+  var age=d.fetchedAt?Date.now()-Date.parse(d.fetchedAt):Infinity;
+  var staleLimit=isAgy?AGY_STALE_MS:STALE_MS;
+  var stale=d.stale||age>staleLimit||offline, R=d.resets||{}, E=d.eta||{};
   stripUpd('5',d.fiveHour,R.fiveHour,H5);stripUpd('7',d.sevenDay,R.sevenDay,H7);
   if(curMode!=='dev')return;
   var b=(d.breakdown||[]).filter(function(x){return x.pct>0})
         .map(function(x){return x.name+' '+Math.round(x.pct)+'%'}).join(' · ');
+  if(!b&&isAgy)b=[d.planTier,d.activeModel].filter(Boolean).join(' · ');
   var git=gitText();
-  var proj=d.project?d.project+(git?' · '+git:'')+(d.lastActivity?' · '+rel(Date.now()-Date.parse(d.lastActivity))+' ago':''):'';
+  var projParts=[];
+  if(d.project)projParts.push(d.project);
+  if(git)projParts.push(git);
+  if(isAgy&&d.fiveHour==null&&d.contextPct!=null)projParts.push('ctx '+Math.round(d.contextPct)+'%');
+  if(d.lastActivity)projParts.push(rel(Date.now()-Date.parse(d.lastActivity))+' ago');
+  var proj=projParts.join(' · ');
   row('5',d.fiveHour,R.fiveHour,H5,E.fiveHour,proj);
   row('7',d.sevenDay,R.sevenDay,H7,E.sevenDay,b);
-  var rl=d.state==='error'&&/429/.test(d.message||'');   // rate limited: transient, not an error
-  var bad=(d.state==='relogin'||d.state==='error'||d.state==='nodata'||offline)&&!rl;
-  $('dot').className='dot '+(bad?'bad':stale?'stale':'ok');
   var u=$('upd'),c=$('conn');c.className='conn';
   c.onclick=null;c.setAttribute('role','status');c.removeAttribute('tabindex');c.removeAttribute('aria-label');
-  u.textContent=isFinite(age)?'updated '+secs(age)+' ago':'no data yet';
-  if(offline){u.textContent='server unreachable';c.className='conn bad'}
-  else if(d.state==='relogin'){u.textContent='re-login Claude Code';c.className='conn bad relogin';
-    c.onclick=relogin;c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Re-login Claude Code on the laptop')}
-  else if(d.state==='nodata'&&d.fiveHour==null){u.textContent='no data';c.className='conn bad'}
-  else if(rl){u.textContent='rate limited · '+(isFinite(age)?rel(age)+' old':'retrying');c.className='conn warn'}
-  else if(d.state==='error'){u.textContent=(isFinite(age)?'stale '+rel(age)+' · ':'')+'API error';c.className='conn bad'}
-  else if(stale){u.textContent='stale '+(isFinite(age)?rel(age):'');c.className='conn warn'}
+  if(isAgy){
+    var noQ=d.fiveHour==null&&d.sevenDay==null;
+    var agyBad=offline||d.state==='relogin'||(d.state==='error'&&noQ);
+    $('dot').className='dot '+(agyBad?'bad':(noQ||stale)?'stale':'ok');
+    if(offline){u.textContent='server unreachable';c.className='conn bad'}
+    else if(d.state==='relogin'){u.textContent='sign in to agy CLI';c.className='conn bad'}
+    else if(noQ){u.textContent=d.message||'polling agy quota…';c.className='conn warn'}
+    else if(stale){u.textContent='stale '+(isFinite(age)?rel(age):'cached');c.className='conn warn'}
+    else{u.textContent=(d.planTier?d.planTier+' · ':'')+'updated '+secs(age)+' ago'}
+  }else{
+    var rl=d.state==='error'&&/429/.test(d.message||'');   // rate limited: transient, not an error
+    var bad=(d.state==='relogin'||d.state==='error'||d.state==='nodata'||offline)&&!rl;
+    $('dot').className='dot '+(bad?'bad':stale?'stale':'ok');
+    u.textContent=isFinite(age)?'updated '+secs(age)+' ago':'no data yet';
+    if(offline){u.textContent='server unreachable';c.className='conn bad'}
+    else if(d.state==='relogin'){u.textContent='re-login Claude Code';c.className='conn bad relogin';
+      c.onclick=relogin;c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Re-login Claude Code on the laptop')}
+    else if(d.state==='nodata'&&d.fiveHour==null){u.textContent='no data';c.className='conn bad'}
+    else if(rl){u.textContent='rate limited · '+(isFinite(age)?rel(age)+' old':'retrying');c.className='conn warn'}
+    else if(d.state==='error'){u.textContent=(isFinite(age)?'stale '+rel(age)+' · ':'')+'API error';c.className='conn bad'}
+    else if(stale){u.textContent='stale '+(isFinite(age)?rel(age):'');c.className='conn warn'}
+  }
   if($('mDet').className.indexOf('on')>=0)renderDet();
 }
 function poll(){
@@ -810,14 +903,25 @@ function mrow(label,pct,color,val){
   return '<div class="m" style="--c:'+color+'"><span class="l">'+esc(label)+'</span><div class="mt"><div class="mf" style="width:'+Math.max(0,Math.min(100,pct))+'%"></div></div><span class="v">'+val+'</span></div>';
 }
 function renderDet(){
-  if(!last)return;
-  var ms=last.models||[], h='';
+  var d=activeData();
+  if(!d)return;
+  var isAgy=curProvider==='antigravity';
+  $('detTitle').textContent=isAgy?'Antigravity details':'Claude details';
+  $('detModH').textContent=isAgy?'Quota pools':'Weekly by model';
+  var ms=d.models||[], h='';
   if(ms.length)ms.forEach(function(x){h+=mrow(x.name,x.pct,x.pct>=90?'#ff5d5d':'#4fb3ff',Math.round(x.pct)+'%')});
-  else h='<div class="note">No per-model weekly limits on this plan.</div>';
-  h+='<div class="small">The light striped part of each main bar shows where you will end up at the reset if you keep your average pace so far. '
-    +'If it reaches the end of the bar, you would run out before the reset.</div>';
+  else h='<div class="note">'+(isAgy?'No Antigravity quota snapshot yet. Run agy CLI with the statusLine hook installed for live quota pools.':'No per-model weekly limits on this plan.')+'</div>';
+  if(isAgy){
+    var meta=[];
+    if(d.planTier)meta.push('Plan: '+d.planTier);
+    if(d.contextPct!=null)meta.push('Context: '+Math.round(d.contextPct)+'%');
+    if(d.costUsd!=null)meta.push('Est. session: $'+d.costUsd.toFixed(2));
+    if(meta.length)h+='<div class="small">'+esc(meta.join(' · '))+'</div>';
+  }
+  h+='<div class="small">The light ghost arc on each ring shows where you will end up at the reset if you keep your average pace so far. '
+    +'If it reaches the end of the ring, you would run out before the reset.</div>';
   $('detModels').innerHTML=h;
-  var a=last.activity;
+  var a=d.activity;
   if(!a||!a.today){$('detAct').innerHTML='<div class="note">No activity data yet.</div>';return}
   var t=a.today,w=a.week;
   h='<div class="tbl"><span></span><span class="h">Today</span><span class="h">7 days</span>'
@@ -828,10 +932,11 @@ function renderDet(){
    +'<span class="n">Sessions</span><span class="r">'+t.sessions+'</span><span class="r">'+w.sessions+'</span>';
   if((a.byModel||[]).length)h+='<span class="g">Messages by model</span>';
   (a.byModel||[]).forEach(function(m){
-    h+='<span class="n">'+esc(m.model.replace(/^claude-/,''))+'</span><span class="r">'+m.todayMsgs+'</span><span class="r">'+m.weekMsgs+'</span>';
+    var nm=isAgy?m.model:m.model.replace(/^claude-/,'');
+    h+='<span class="n">'+esc(nm)+'</span><span class="r">'+m.todayMsgs+'</span><span class="r">'+m.weekMsgs+'</span>';
   });
   h+='</div>';
-  if(t.projects.length)h+='<div class="small">Today: '+t.projects.map(function(p){return esc(p.name)+' '+p.msgs}).join(' · ')+'</div>';
+  if((t.projects||[]).length)h+='<div class="small">Today: '+t.projects.map(function(p){return esc(p.name)+' '+p.msgs}).join(' · ')+'</div>';
   $('detAct').innerHTML=h;
 }
 var closeTimer=null, lastFocus=null;
