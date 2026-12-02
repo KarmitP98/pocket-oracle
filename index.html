@@ -359,10 +359,11 @@ function renderLap(s){
 function lapPoll(){fetch('/laptop',{cache:'no-store'}).then(function(r){return r.json()}).then(renderLap).catch(function(){})}
 
 /* ---- context: which app is in front, idle, media, git ---- */
-var ctx=null, ctxAt=0, curMode=null, pending=null, pendingN=0;
+var ctx=null, ctxAt=0, curMode=null, pending=null, pendingSince=0;
+var SWITCH_HOLD_MS=2000; // a new candidate app must stay in front this long before the screen switches (poll-rate independent)
 function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle')?p:null}
 var BROWSERS={chrome:1,msedge:1,firefox:1,brave:1,opera:1,vivaldi:1,arc:1};
-var pausedSince=null, PAUSE_HOLD_MS=10*60*1000; // paused browser media keeps the Media screen for 10 min
+var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
 function candidate(c){
   if(!c||!c.helper)return 'dev';
   if(c.locked||c.idleSec>=IDLE_SEC)return 'idle';
@@ -386,8 +387,9 @@ function decideMode(){
   var c=candidate(ctx);
   if(curMode===null||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving idle is instant
   if(c===curMode){pending=null;return}
-  if(c===pending){pendingN++}else{pending=c;pendingN=1}
-  if(pendingN>=2){pending=null;setMode(c)} // app must stay in front for ~4s
+  var now=Date.now();
+  if(c!==pending){pending=c;pendingSince=now;return} // new candidate: start the clock, don't switch yet
+  if(now-pendingSince>=SWITCH_HOLD_MS){pending=null;setMode(c)} // stayed in front long enough
 }
 function ctxPoll(){
   fetch('/context',{cache:'no-store'}).then(function(r){return r.json()}).then(function(c){
