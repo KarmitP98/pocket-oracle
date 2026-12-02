@@ -70,15 +70,17 @@ phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  -->  api.
                                                |
                                                +-- Codex App Server over local stdio
                                                +-- Antigravity CLI and local hooks
-                                               +-- scripts/ctx-helper.ps1  foreground app, idle time, now playing, volume
+                                               +-- scripts/ctx-helper.ps1  foreground events, idle time, now playing, volume
                                                +-- git, battery, CPU, memory, transcript token stats (local files)
 ```
+
+Foreground changes are observed with a Windows event hook and pushed to the phone over a local server-sent event stream. Screen selection applies each update immediately; quota and laptop statistics retain their independent refresh intervals.
 
 - `server.js` - entry point; starts `src/app.js`. Zero-dependency Node server. Polls usage every 120 s by default, caches the last Claude and Antigravity readings on disk, serves the page and a small JSON API.
 - `src/` - server modules, one job each: `config.js`, `router.js`, `routes/` (HTTP endpoints), `providers/` (Claude, Codex, Antigravity usage), `activity/` (transcript token stats), `asks/` (phone question / permission queue), `commit/` (Easy Commit runs), `system/` (helper, git, laptop vitals, fixed actions).
 - `public/` - the UI (portrait only, plain HTML / CSS / JS, no build). `index.html` holds the markup; `css/` and `js/` hold one file per screen or concern, loaded in order.
 - `hooks/` and `installers/` - optional Claude ask sync and Antigravity telemetry hooks, and the scripts that install them.
-- `scripts/ctx-helper.ps1` - persistent PowerShell helper. Reads foreground app, idle time, media, and volume. It checks Windows Terminal titles locally against fixed tags and sends the provider ID.
+- `scripts/ctx-helper.ps1` - persistent PowerShell helper. Windows foreground events trigger immediate app/provider updates; idle time, media, and volume refresh in the background. It checks Windows Terminal titles locally against fixed tags and sends the provider ID.
 - `scripts/mediakey.ps1` - presses play / pause / next / previous. `scripts/open-agent-tab.ps1` opens tagged agent tabs.
 - `start.ps1` - launcher and phone-link keeper.
 - `docs/` - screenshots used in this README (rendered from demo mode).

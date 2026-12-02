@@ -1,12 +1,14 @@
 'use strict';
-// Persistent ctx-helper.ps1 child: one JSON line/sec with foreground app, provider tag, idle, media, volume.
+// Persistent ctx-helper.ps1 child: emits context on foreground changes and periodic idle/media updates.
 // Volume commands go the other way through VOL_CMD_FILE, which the helper applies.
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { EventEmitter } = require('events');
 const { SCRIPTS_DIR, VOL_CMD_FILE } = require('../config');
 
 const PROVIDERS = ['claude', 'codex', 'antigravity'];
+const events = new EventEmitter();
 let ctx = { app: null, devProvider: null, locked: false, idleSec: 0, media: null, vol: null, t: 0 };
 
 function startHelper() {
@@ -23,6 +25,7 @@ function startHelper() {
         const j = JSON.parse(line);
         const dp = PROVIDERS.includes(j.devProvider) ? j.devProvider : null;
         ctx = { app: j.app || null, devProvider: dp, locked: !!j.locked, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() };
+        events.emit('context', ctx);
       } catch (_) {}
     }
   });
@@ -47,4 +50,4 @@ function sendSeek(body) {
 
 const getCtx = () => ctx;
 
-module.exports = { startHelper, sendVolume, sendSeek, getCtx };
+module.exports = { startHelper, sendVolume, sendSeek, getCtx, onContext: (fn) => events.on('context', fn) };

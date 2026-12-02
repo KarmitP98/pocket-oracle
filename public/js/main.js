@@ -23,8 +23,8 @@ try{
 }catch(e){}
 
 setMode('dev');
-poll();ctxPoll();tick();lapPoll();
-setInterval(poll,15000);setInterval(ctxPoll,2000);setInterval(tick,1000);setInterval(lapPoll,10000);
+poll();ctxStream();tick();lapPoll();
+setInterval(poll,15000);setInterval(tick,1000);setInterval(lapPoll,10000);
 document.addEventListener('click',function(){
   var e=document.documentElement;
   if(e.requestFullscreen&&!document.fullscreenElement)e.requestFullscreen().then(function(){

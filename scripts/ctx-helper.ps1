@@ -1,4 +1,4 @@
-# Long-running helper: prints one JSON line per second with the foreground app name,
+# Long-running helper: prints context on foreground-window changes and periodic updates for
 # usage/dev provider, idle seconds, now-playing media and system volume. Also applies volume commands
 # dropped in $CmdFile by the server (set / up / down / mute).
 # Only Windows Terminal titles are checked locally against fixed Pocket Oracle tags; titles and paths are never emitted.
@@ -10,6 +10,7 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 public class W {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -23,6 +24,30 @@ public class W {
   [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
   [DllImport("kernel32.dll")] public static extern uint GetTickCount();
   public static uint IdleMs() { LII l = new LII(); l.cb = (uint)Marshal.SizeOf(l); GetLastInputInfo(ref l); return GetTickCount() - l.t; }
+}
+public static class ForegroundWatcher {
+  const uint EVENT_SYSTEM_FOREGROUND = 3;
+  static readonly AutoResetEvent changed = new AutoResetEvent(false);
+  delegate void WinEventDelegate(IntPtr hook, uint eventType, IntPtr hwnd, int objectId, int childId, uint thread, uint time);
+  static readonly WinEventDelegate callback = OnForeground;
+  static IntPtr hook;
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr hwnd; public uint message; public UIntPtr wParam; public IntPtr lParam; public uint time; public Point point; }
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventDelegate callback, uint process, uint thread, uint flags);
+  [DllImport("user32.dll")] static extern int GetMessage(out Message message, IntPtr hwnd, uint min, uint max);
+  [DllImport("user32.dll")] static extern bool TranslateMessage(ref Message message);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref Message message);
+  static void OnForeground(IntPtr h, uint e, IntPtr hwnd, int obj, int child, uint thread, uint time) { changed.Set(); }
+  public static void Start() {
+    var t = new Thread(() => {
+      hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, callback, 0, 0, 0);
+      Message message;
+      while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref message); DispatchMessage(ref message); }
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+  public static bool Changed(int timeoutMs) { return changed.WaitOne(timeoutMs); }
 }
 
 [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -52,6 +77,8 @@ public class Audio {
   public static void Mute(bool b) { V().SetMute(b, Guid.Empty); }
 }
 "@
+
+[ForegroundWatcher]::Start()
 
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -187,12 +214,13 @@ function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
   return $script:cimProv
 }
 
-$media = $null; $n = 0; $tick = 0
+$media = $null; $volume = $null; $n = 0; $tick = 0
 while ($true) {
   if ($CmdFile -and (Test-Path $CmdFile)) {
     try { $c = Get-Content $CmdFile -Raw | ConvertFrom-Json; Remove-Item $CmdFile -Force; Apply-Cmd $c; $tick = 0 } catch { Remove-Item $CmdFile -Force }
   }
-  if ($tick -le 0) {
+  $foregroundChanged = [ForegroundWatcher]::Changed($(if ($tick -le 0) { 0 } else { 250 }))
+  if ($tick -le 0 -or $foregroundChanged) {
     if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid)) { break }
     $fg = [W]::GetForegroundWindow()
     $app = $null; $locked = $false; $devProvider = $null
@@ -208,13 +236,18 @@ while ($true) {
         $devProvider = Get-DevProvider $fg ([int]$procId) $proc
       }
     }
+    if ($foregroundChanged) {
+      # Send the new screen context before slower media/volume reads can delay it.
+      $o = @{ app = $app; devProvider = $devProvider; usageProvider = $(if ($devProvider) { $devProvider } else { 'claude' }); locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = $volume }
+      [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
+    }
     if ($n % 2 -eq 0) { $media = Get-Media }
     $n++
     $usageProvider = if ($devProvider) { $devProvider } else { 'claude' }
-    $o = @{ app = $app; devProvider = $devProvider; usageProvider = $usageProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
+    $volume = Get-Vol
+    $o = @{ app = $app; devProvider = $devProvider; usageProvider = $usageProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = $volume }
     [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
     $tick = 4
   }
   $tick--
-  Start-Sleep -Milliseconds 250
 }
