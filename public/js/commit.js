@@ -19,7 +19,7 @@ function goSkills(){ // land on Dev (if opened from Dev) or Skills after a commi
   if(ctx)ctx.commit=null;
   if(quickSkillReturn){
     quickSkillReturn=false;
-    pending=null;lastAutoCand=candidate(ctx);
+    lastAutoCand=candidate(ctx);
     setMode('dev');syncPinUI();render();tick();
     return;
   }

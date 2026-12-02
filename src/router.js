@@ -3,6 +3,7 @@
 // Routes flagged `panel` require the `X-Panel: 1` header. A custom header forces a CORS preflight, so other
 // websites open in the phone's browser can't trigger laptop actions.
 const { serveStatic } = require('./routes/static');
+const { handleReloadEvents } = require('./reload-events');
 
 const ROUTES = [
   ...require('./routes/actions'),
@@ -14,6 +15,7 @@ const table = new Map(ROUTES.map((r) => [r.method + ' ' + r.path, r]));
 
 function handle(req, res) {
   const [p, qs] = req.url.split('?');
+  if (req.method === 'GET' && p === '/__reload') { handleReloadEvents(req, res); return; }
   const route = table.get(req.method + ' ' + p);
   if (route) {
     if (route.panel && req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }

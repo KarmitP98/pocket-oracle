@@ -52,7 +52,7 @@ function bindSkills(){
   qa('.skpill').forEach(function(b){
     b.onclick=function(e){
       e.stopPropagation();
-      pending=null;lastAutoCand=candidate(ctx);
+      lastAutoCand=candidate(ctx);
       quickSkillReturn=true;
       setMode('skills');
       openSkill(true);

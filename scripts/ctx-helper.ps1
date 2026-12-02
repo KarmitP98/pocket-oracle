@@ -3,13 +3,14 @@
 # dropped in $CmdFile by the server (set / up / down / mute).
 # Only Windows Terminal titles are checked locally against fixed Pocket Oracle tags; titles and paths are never emitted.
 # Exits when the parent node process is gone.
-param([int]$ParentPid = 0, [string]$CmdFile = '')
+param([int]$ParentPid = 0, [string]$CmdFile = '', [switch]$ForegroundOnly)
 $ErrorActionPreference = 'SilentlyContinue'
 
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 public class W {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -23,6 +24,30 @@ public class W {
   [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
   [DllImport("kernel32.dll")] public static extern uint GetTickCount();
   public static uint IdleMs() { LII l = new LII(); l.cb = (uint)Marshal.SizeOf(l); GetLastInputInfo(ref l); return GetTickCount() - l.t; }
+}
+public static class ForegroundWatcher {
+  const uint EVENT_SYSTEM_FOREGROUND = 3;
+  static readonly AutoResetEvent changed = new AutoResetEvent(false);
+  delegate void WinEventDelegate(IntPtr hook, uint eventType, IntPtr hwnd, int objectId, int childId, uint thread, uint time);
+  static readonly WinEventDelegate callback = OnForeground;
+  static IntPtr hook;
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr hwnd; public uint message; public UIntPtr wParam; public IntPtr lParam; public uint time; public Point point; }
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventDelegate callback, uint process, uint thread, uint flags);
+  [DllImport("user32.dll")] static extern int GetMessage(out Message message, IntPtr hwnd, uint min, uint max);
+  [DllImport("user32.dll")] static extern bool TranslateMessage(ref Message message);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref Message message);
+  static void OnForeground(IntPtr h, uint e, IntPtr hwnd, int obj, int child, uint thread, uint time) { changed.Set(); }
+  public static void Start() {
+    var t = new Thread(() => {
+      hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, callback, 0, 0, 0);
+      Message message;
+      while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref message); DispatchMessage(ref message); }
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+  public static bool Changed(int timeoutMs) { return changed.WaitOne(timeoutMs); }
 }
 
 [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -52,17 +77,6 @@ public class Audio {
   public static void Mute(bool b) { V().SetMute(b, Guid.Empty); }
 }
 "@
-
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-function Await($op, $type) {
-  $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); [void]$t.Wait(5000); $t.Result
-}
-$mgrType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-$propType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
-$mgr = $null
-try { $mgr = Await ($mgrType::RequestAsync()) $mgrType } catch {}
 
 function Get-Media {
   if (-not $mgr) { return $null }
@@ -187,34 +201,61 @@ function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
   return $script:cimProv
 }
 
-$media = $null; $n = 0; $tick = 0
+function PublishForeground {
+  $fg = [W]::GetForegroundWindow()
+  $app = $null; $locked = $false; $devProvider = $null; $proc = $null; $procId = 0
+  if ($fg -eq [IntPtr]::Zero) { $locked = $true }
+  else {
+    [void][W]::GetWindowThreadProcessId($fg, [ref]$procId)
+    try { $proc = Get-Process -Id $procId -ErrorAction Stop; $app = $proc.ProcessName } catch {}
+    if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
+  }
+  $o = @{ type = 'foreground'; app = $app; devProvider = $null; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000) }
+  [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 3))
+  if ($proc -and -not $locked) {
+    $devProvider = Get-DevProvider $fg ([int]$procId) $proc
+    if ($devProvider) {
+      $o.devProvider = $devProvider
+      [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 3))
+    }
+  }
+}
+
+if ($ForegroundOnly) {
+  [ForegroundWatcher]::Start()
+  PublishForeground
+  while ($true) {
+    $changed = [ForegroundWatcher]::Changed(250)
+    if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid)) { break }
+    if ($changed) { PublishForeground }
+  }
+  exit
+}
+
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, $type) {
+  $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); [void]$t.Wait(5000); $t.Result
+}
+$mgrType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$propType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+$mgr = $null
+try { $mgr = Await ($mgrType::RequestAsync()) $mgrType } catch {}
+
+$media = $null; $volume = $null; $n = 0; $tick = 0
 while ($true) {
   if ($CmdFile -and (Test-Path $CmdFile)) {
     try { $c = Get-Content $CmdFile -Raw | ConvertFrom-Json; Remove-Item $CmdFile -Force; Apply-Cmd $c; $tick = 0 } catch { Remove-Item $CmdFile -Force }
   }
   if ($tick -le 0) {
     if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid)) { break }
-    $fg = [W]::GetForegroundWindow()
-    $app = $null; $locked = $false; $devProvider = $null
-    if ($fg -eq [IntPtr]::Zero) { $locked = $true }
-    else {
-      $procId = 0; [void][W]::GetWindowThreadProcessId($fg, [ref]$procId)
-      $proc = Get-Process -Id $procId
-      $app = $proc.ProcessName
-      if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
-      else {
-        # Safe to call every poll: direct app names and the terminal title resolve with no process scan,
-        # and the one scanning path is cached inside Get-DevProvider (per pid, refreshed every DEV_REFRESH_MS).
-        $devProvider = Get-DevProvider $fg ([int]$procId) $proc
-      }
-    }
     if ($n % 2 -eq 0) { $media = Get-Media }
     $n++
-    $usageProvider = if ($devProvider) { $devProvider } else { 'claude' }
-    $o = @{ app = $app; devProvider = $devProvider; usageProvider = $usageProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
+    $volume = Get-Vol
+    $o = @{ type = 'metrics'; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = $volume }
     [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
     $tick = 4
   }
   $tick--
-  Start-Sleep -Milliseconds 250
 }

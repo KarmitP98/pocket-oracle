@@ -44,7 +44,7 @@ same as a failing build.
 
 ## Commands
 
-- Run server alone (laptop only): `node server.js` then open <http://localhost:8080>
+- Run server alone (laptop only, auto-restarts on source changes): `npm start` then open <http://localhost:8080>
 - Full launch + phone link: `powershell -ExecutionPolicy Bypass -File start.ps1`
 - Preview UI with fake data, no server: open `public/index.html?demo=1&mode=dev` (or `media` / `idle`, plus `&provider=antigravity`)
 
@@ -62,7 +62,7 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
                                         +-- git / battery / CPU / mem / transcript scan (local)
 ```
 
-- **server.js** — entry point only; calls `src/app.js`. Zero-dep Node HTTP server,
+- **server.js** — entry point only; calls `src/app.js`. Zero-dep Node HTTP server (run with Node watch mode via `npm start` or `start.ps1`),
   binds `127.0.0.1` only. Polls the usage APIs, serves `public/` and JSON endpoints.
   State lives in the module that owns it (module-level objects, read by others via
   getters), not a store. `src/` layout, one job per file:
@@ -95,6 +95,7 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 ### Server endpoints
 
 - `GET /` — serves `public/index.html`; `GET /css/*`, `/js/*` — its assets
+- `GET /__reload` — local server-instance event stream used by served pages to reload after watch restarts
 - `GET /data` — legacy top-level Claude fields plus separate usage snapshots in `providers: { claude, codex, antigravity }`
 - `GET /data?provider=codex` — Codex quota windows, details, ETA, state, stale flag
 - `GET /context` — foreground app, `devProvider`, `recentProvider`, locked, idle, media, vol, git (`git` + `gitByProvider`)
