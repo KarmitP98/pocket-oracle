@@ -16,46 +16,54 @@
 <div class="rot">Rotate the phone to portrait</div>
 <div class="wrap" id="g">
 
-  <!-- DEV: header, two usage cards, laptop tiles -->
+  <!-- DEV: header, 1x3 usage rows (Antigravity, Codex, Claude) -->
   <div class="view" id="vDev">
-    <div class="card hdr tap" id="tK">
-      <div class="clock" id="clk">--:--</div>
-      <div class="hr">
-        <div class="provrow"><button class="prov" id="provBtn" type="button" aria-label="Switch active provider">Claude</button></div>
-        <div class="date" id="dt"></div>
-        <div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div>
+    <div class="card hdr" id="tK">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <div class="hdrmid">
+        <div class="clock" id="clk">--:--</div>
+        <div class="hr">
+          <div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div>
+          <div class="date" id="dt"></div>
+          <div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div>
+        </div>
       </div>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
     </div>
-    <div class="card rcard u5 tap" id="row5">
-      <div class="ringHost" data-n="5"></div>
-      <div class="rtxt">
-        <div class="top"><span class="label">5-hour<i class="chev">›</i></span></div>
-        <div class="q" id="q5"></div>
-        <div class="eta" id="e5"></div>
-        <div class="xtra" id="r5">&nbsp;</div>
+    <div class="ugrid">
+      <div class="card urow tap" data-prov="antigravity">
+        <div class="uhd"><b>Antigravity<i class="chev">&rsaquo;</i></b><span class="ust" id="st_antigravity">&nbsp;</span><button class="skpill" id="skp_antigravity" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="upair">
+          <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_antigravity5">--</span><span class="sub" id="s_antigravity5">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity5"></div><div class="fill" id="f_antigravity5"></div></div></div>
+          <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_antigravity7">--</span><span class="sub" id="s_antigravity7">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity7"></div><div class="fill" id="f_antigravity7"></div></div></div>
+        </div>
       </div>
-    </div>
-    <div class="card rcard u7 tap" id="row7">
-      <div class="ringHost" data-n="7"></div>
-      <div class="rtxt">
-        <div class="top"><span class="label">Weekly<i class="chev">›</i></span></div>
-        <div class="q" id="q7"></div>
-        <div class="eta" id="e7"></div>
-        <div class="xtra" id="r7">&nbsp;</div>
+      <div class="card urow tap" data-prov="codex">
+        <div class="uhd"><b>Codex<i class="chev">&rsaquo;</i></b><span class="ust" id="st_codex">&nbsp;</span><button class="skpill" id="skp_codex" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="upair">
+          <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_codex5">--</span><span class="sub" id="s_codex5">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex5"></div><div class="fill" id="f_codex5"></div></div></div>
+          <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_codex7">--</span><span class="sub" id="s_codex7">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex7"></div><div class="fill" id="f_codex7"></div></div></div>
+        </div>
       </div>
-    </div>
-    <div class="tiles">
-      <div class="card t lap"><div class="hd"><b>Battery</b></div><div class="num" id="nB">--</div><div class="sub" id="bNote">&nbsp;</div></div>
-      <div class="card t cpu tap" id="tC" aria-label="CPU. Open Task Manager on the laptop"><div class="hd"><b>CPU</b><i>↗</i></div><div class="num" id="nC">--</div><div class="sub" id="cNote">&nbsp;</div></div>
-      <div class="card t mem tap" id="tM" aria-label="Memory. Open Task Manager on the laptop"><div class="hd"><b>Memory</b><i>↗</i></div><div class="num" id="nM">--</div><div class="sub" id="mNote">&nbsp;</div></div>
+      <div class="card urow tap" data-prov="claude">
+        <div class="uhd"><b>Claude<i class="chev">&rsaquo;</i></b><span class="ust" id="st_claude">&nbsp;</span><button class="skpill" id="skp_claude" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="upair">
+          <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_claude5">--</span><span class="sub" id="s_claude5">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude5"></div><div class="fill" id="f_claude5"></div></div></div>
+          <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_claude7">--</span><span class="sub" id="s_claude7">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude7"></div><div class="fill" id="f_claude7"></div></div></div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- MEDIA -->
   <div class="view" id="vMedia">
-    <div class="card hdr tap cyc">
-      <div class="clock" id="mClk">--:--</div>
-      <div class="hr"><div class="date" id="mDate"></div></div>
+    <div class="card hdr">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <div class="hdrmid">
+        <div class="clock" id="mClk">--:--</div>
+        <div class="hr"><div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div><div class="date" id="mDate"></div></div>
+      </div>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
     </div>
     <div class="card row u5 nowp paused" id="mRow">
       <div class="top"><span class="label" id="mState">Now playing</span><span class="eta" id="mDur" style="color:#8c897e;font-weight:500"></span></div>
@@ -88,15 +96,28 @@
 
   <!-- IDLE -->
   <div class="view" id="vIdle">
-    <div class="icenter cyc tap" aria-label="Change screen mode"><div class="bigclock" id="iClk">--:--</div><div class="idate" id="iDate"></div><div class="ilap" id="iLap"></div></div>
-    <div class="card strip tap stripHost"></div>
+    <div class="idlenav">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
+    </div>
+    <div class="icenter"><div class="bigclock" id="iClk">--:--</div><div class="idate" id="iDate"></div></div>
+    <div class="tiles">
+      <div class="card t lap"><div class="hd"><b>Battery</b></div><div class="num" id="nB">--</div><div class="sub" id="bNote">&nbsp;</div></div>
+      <div class="card t cpu tap" id="tC" aria-label="CPU. Open Task Manager on the laptop"><div class="hd"><b>CPU</b><i>↗</i></div><div class="num" id="nC">--</div><div class="sub" id="cNote">&nbsp;</div></div>
+      <div class="card t mem tap" id="tM" aria-label="Memory. Open Task Manager on the laptop"><div class="hd"><b>Memory</b><i>↗</i></div><div class="num" id="nM">--</div><div class="sub" id="mNote">&nbsp;</div></div>
+    </div>
   </div>
 
   <!-- SKILLS -->
   <div class="view" id="vSkills">
-    <div class="card hdr tap cyc">
-      <div class="clock" style="font-size:9vmin">Skills</div>
-      <div class="hr"><div class="date" id="skEnv">&nbsp;</div></div>
+    <div class="card hdr">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <div class="hdrmid">
+        <div class="clock" style="font-size:8.5vmin">Skills</div>
+        <div class="hr"><div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div><div class="date" id="skEnv">&nbsp;</div></div>
+      </div>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
     </div>
     <div id="skList" class="skilllist"></div>
     <div class="skactions" id="skActions" hidden>

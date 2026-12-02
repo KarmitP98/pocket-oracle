@@ -15,7 +15,6 @@ function renderLap(s){
   tile('M',mp,mp!=null&&mp>=90);
   $('mNote').textContent=gb(s.mem.total-s.mem.free)+' GB';
   $('cNote').textContent='up '+rel(s.uptime*1000);
-  $('iLap').textContent=b?'Laptop '+b.pct+'%'+(b.charging?' · charging':''):'';
 }
 function lapPoll(){fetch('/laptop',{cache:'no-store'}).then(function(r){return r.json()}).then(renderLap).catch(function(){})}
 

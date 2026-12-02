@@ -2,9 +2,10 @@
 function mrow(label,pct,color,val){
   return '<div class="m" style="--c:'+color+'"><span class="l">'+esc(label)+'</span><div class="mt"><div class="mf" style="width:'+Math.max(0,Math.min(100,pct))+'%"></div></div><span class="v">'+val+'</span></div>';
 }
+var detProvider='claude';
 function renderDet(){
-  var d=activeData();
-  var selected=displayedProvider(), isAgy=selected==='antigravity', codex=selected==='codex';
+  var selected=detProvider||displayedProvider(), d=providerData(selected);
+  var isAgy=selected==='antigravity', codex=selected==='codex';
   $('detTitle').textContent=PROVIDERS[selected]+' details';
   $('detModH').textContent=codex?'Additional Codex quota':isAgy?'Quota pools':'Weekly by model';
   $('detActivity').hidden=codex;
@@ -49,7 +50,8 @@ function renderDet(){
   $('detAct').innerHTML=h;
 }
 var closeTimer=null, lastFocus=null;
-function openDet(){
+function openDet(p){
+  detProvider=validProvider(p)?p:displayedProvider();
   lastFocus=document.activeElement;renderDet();$('mDet').className='modal on';
   clearTimeout(closeTimer);closeTimer=setTimeout(closeDet,45000);
   var x=$('mDet').querySelector('button.x');if(x)x.focus();
@@ -67,7 +69,7 @@ function bindDetailsKeys(){
     if(e.key==='Escape')closeDet();
     else if(e.key==='Tab'){e.preventDefault();var x=$('mDet').querySelector('button.x');if(x)x.focus()} // focus trap: only control is Close
   });
-  $('row5').onclick=openDet;$('row7').onclick=openDet;
-  qa('.stripHost,.det').forEach(function(h){h.onclick=openDet});
+  qa('.urow').forEach(function(c){c.onclick=function(){openDet(c.getAttribute('data-prov'))}});
+  qa('.stripHost,.det').forEach(function(h){h.onclick=function(){openDet()}});
   $('mDet').onclick=function(e){e.stopPropagation();if(e.target===$('mDet')||e.target.className==='x')closeDet()};
 }

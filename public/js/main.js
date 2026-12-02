@@ -2,9 +2,7 @@
 initRings();
 bindAudioUnlock();
 bindAsk();
-qa('.cyc').forEach(function(e){e.onclick=cycleMode});
-$('tK').onclick=cycleMode;
-$('provBtn').onclick=cycleProvider;
+bindNav();
 bindMedia();
 bindVolume();
 bindDetails();
@@ -18,12 +16,12 @@ initA11y();
 try{
   if(!localStorage.getItem('panelHinted')){
     localStorage.setItem('panelHinted','1');
-    setTimeout(function(){toast('Tap a card for details · tap the clock to change screen')},1500);
+    setTimeout(function(){toast('Swipe left/right to switch screens · tap a card for details')},1500);
   }
 }catch(e){}
 
 setMode('dev');
-poll();ctxPoll();tick();lapPoll();
+poll();ctxPoll();tick();lapPoll();loadSkills();
 setInterval(poll,15000);setInterval(ctxPoll,2000);setInterval(tick,1000);setInterval(lapPoll,10000);
 document.addEventListener('click',function(){
   var e=document.documentElement;

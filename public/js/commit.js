@@ -15,9 +15,15 @@ function closeCommit(){
     .then(function(){toast('Commit terminal closed')}).catch(function(){toast('Could not close')});
   goSkills();
 }
-function goSkills(){ // land on the Skills screen after a commit
-  try{localStorage.setItem('panelMode','skills')}catch(e){}
+function goSkills(){ // land on Dev (if opened from Dev) or Skills after a commit
   if(ctx)ctx.commit=null;
+  if(quickSkillReturn){
+    quickSkillReturn=false;
+    pending=null;lastAutoCand=candidate(ctx);
+    setMode('dev');syncPinUI();render();tick();
+    return;
+  }
+  try{localStorage.setItem('panelMode','skills')}catch(e){}
   decideMode();render();tick();
 }
 function bindCommit(){
