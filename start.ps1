@@ -22,7 +22,8 @@ function Invoke-Adb([string[]]$AdbArgs, [int]$TimeoutSec = 15) {
     return $null
 }
 
-$srv = Start-Process node -ArgumentList "`"$dir\server.js`"" -PassThru -NoNewWindow
+$watchArgs = @('--watch', '--watch-path=server.js', '--watch-path=src', '--watch-path=public', "`"$dir\server.js`"")
+$srv = Start-Process node -ArgumentList $watchArgs -WorkingDirectory $dir -PassThru -NoNewWindow
 Write-Host "Server running (pid $($srv.Id)). Ctrl+C to stop."
 
 $ready = $false
@@ -47,5 +48,5 @@ try {
         Start-Sleep -Seconds 10
     }
 } finally {
-    if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+    if (-not $srv.HasExited) { & taskkill.exe /PID $srv.Id /T /F | Out-Null }
 }

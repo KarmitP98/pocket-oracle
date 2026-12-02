@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { PUBLIC_DIR } = require('../config');
+const { INSTANCE_ID } = require('../reload-events');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -29,6 +30,10 @@ function serveStatic(p, res) {
   if (!file) return false;
   fs.readFile(file, (e, b) => { // read per request: edits show on reload without a restart
     if (e) { res.writeHead(500).end(path.basename(file) + ' missing'); return; }
+    if (p === '/' || p === '/index.html') {
+      const instance = '<script>window.__PANEL_SERVER_INSTANCE__=' + JSON.stringify(INSTANCE_ID) + ';</script>';
+      b = Buffer.from(b.toString('utf8').replace('</head>', instance + '</head>'));
+    }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)], 'Cache-Control': 'no-store' });
     res.end(b);
   });

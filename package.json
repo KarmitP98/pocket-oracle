@@ -4,7 +4,7 @@
   "description": "Turn an old Android phone into a context-aware second screen for your Windows laptop: Claude Code usage, laptop vitals, now playing and volume.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node --watch --watch-path=server.js --watch-path=src --watch-path=public server.js"
   },
   "engines": {
     "node": ">=18.15"
