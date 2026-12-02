@@ -107,6 +107,7 @@ function newestActivity() {
 
 // ---- context: foreground app, idle time, now-playing (persistent helper) + git status ----
 let projectCwd = null;
+let commitRun = null; // live easy-commit run launched from the phone: { cwd, action, pid, prevApp, file, pos, step, done, summary, ... }
 let ctx = { app: null, locked: false, idleSec: 0, media: null, vol: null, t: 0 };
 const VOL_CMD_FILE = path.join(__dirname, '.vol-cmd.json'); // server drops a command here, the helper applies it
 function sendVolume(body) {
@@ -172,7 +173,7 @@ function openRelogin() {
 
 function runEasyCommit(action) {
   // action is a fixed id; map to one fixed easy-commit flag set. No caller-supplied command string.
-  const flags = { commit: '', push: '-p', pr: '-pr', merge: '-m' };
+  const flags = { commit: '', push: '-p', pr: '-p -pr', merge: '-p -pr -m' };
   if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(flags, action)) return { ok: false, code: 400 };
   const cwd = projectCwd; // module-level var set in poll(); the active project repo
   if (!cwd) return { ok: false, code: 409 };
@@ -182,9 +183,125 @@ function runEasyCommit(action) {
   // cannot prompt, so it gets blocked on the first git command. Pre-allow common git/gh/edit
   // so routine steps don't each prompt. `--allowedTools` is variadic, so it would otherwise
   // swallow the prompt; `--` ends option parsing and makes `arg` the positional prompt.
-  execFile('cmd.exe', ['/c', 'start', 'Easy Commit', 'cmd', '/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg],
-    { cwd, windowsHide: true }, () => {});
+  // Start the tracked run first so prevApp is the app in front at launch time.
+  commitRun = {
+    cwd, action, since: Date.now(), pid: null, prevApp: ctx.app || null,
+    file: null, pos: 0, step: null, done: false, summary: null,
+    seenStep: false, lastSeen: Date.now(), lastMtime: 0,
+  };
+  // Launch cmd via PowerShell Start-Process -PassThru so we learn the window's PID (plain
+  // `cmd /c start` detaches and the real PID is lost). Args are our own (whitelisted action,
+  // local cwd) — each is single-quoted for PowerShell. The cmd window is still visible/interactive.
+  const psArgs = ['/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg];
+  const psList = psArgs.map((s) => "'" + String(s).replace(/'/g, "''") + "'").join(',');
+  const launchedCwd = cwd;
+  execFile('powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '(Start-Process cmd -ArgumentList ' + psList + ' -PassThru).Id'],
+    { cwd, windowsHide: true, timeout: 15000 }, (_e, stdout) => {
+      const pid = parseInt(String(stdout || '').trim(), 10);
+      if (commitRun && commitRun.cwd === launchedCwd && commitRun.pid == null && Number.isInteger(pid)) commitRun.pid = pid;
+    });
   return { ok: true, code: 204 };
+}
+
+// ---- live easy-commit status: tail the launched session's transcript ----
+const COMMIT_QUIESCE_MS = 10000;          // no new transcript activity this long => the run is done
+const COMMIT_MAX_AGE_MS = 30 * 60 * 1000; // hard cap so a run can never get permanently stuck
+
+function commitStepLabel(cmd, desc) {
+  if (desc) return String(desc).trim().slice(0, 80);
+  const c = String(cmd || '').trim();
+  if (/\bgh\s+pr\s+merge\b/.test(c)) return 'Merging';
+  if (/\bgh\s+pr\s+create\b/.test(c)) return 'Opening PR';
+  if (/\bgit\s+push\b/.test(c)) return 'Pushing';
+  if (/\bgit\s+commit\b/.test(c)) return 'Committing';
+  if (/\bgit\s+add\b/.test(c)) return 'Staging';
+  if (/\bgit\s+(status|diff|log|rev-parse|branch|fetch|ls-remote|symbolic-ref|remote)\b/.test(c)) return 'Inspecting repo';
+  return c ? c.split(/\s+/).slice(0, 3).join(' ') : 'Working';
+}
+
+function findCommitFile() {
+  // The phone-launched `claude` starts a FRESH session, i.e. a NEW transcript file created at/after
+  // launch. The user's own Claude session can run in the SAME repo (same cwd) while driving the
+  // phone, and its file is OLDER — so match on BIRTH time, not mtime. Matching mtime would track
+  // whichever session was most recently written, which is often the user's main session.
+  const root = path.join(CLAUDE_DIR, 'projects');
+  let bestBirth = 0, bestFile = null;
+  try {
+    for (const d of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      const dir = path.join(root, d.name);
+      for (const f of fs.readdirSync(dir)) {
+        if (!f.endsWith('.jsonl')) continue;
+        const p = path.join(dir, f);
+        let bt; try { bt = fs.statSync(p).birthtimeMs; } catch (_) { continue; }
+        if (bt + 5000 < commitRun.since) continue; // created before this launch => not our session
+        if (bt <= bestBirth) continue;
+        if (projectOf(p) !== commitRun.cwd) continue;
+        bestBirth = bt; bestFile = p;
+      }
+    }
+  } catch (_) {}
+  return bestFile;
+}
+
+function readCommitStatus() {
+  if (!commitRun) return null;
+  if (Date.now() - commitRun.since > COMMIT_MAX_AGE_MS) { commitRun = null; return null; }
+  if (!commitRun.file) commitRun.file = findCommitFile();
+  if (commitRun.file) {
+    let size = commitRun.pos, mtime = commitRun.lastMtime;
+    try { const st = fs.statSync(commitRun.file); size = st.size; mtime = st.mtimeMs; } catch (_) {}
+    if (mtime > commitRun.lastMtime) { commitRun.lastMtime = mtime; commitRun.lastSeen = Date.now(); }
+    if (size > commitRun.pos) {
+      const fd = fs.openSync(commitRun.file, 'r');
+      try {
+        const buf = Buffer.alloc(size - commitRun.pos);
+        fs.readSync(fd, buf, 0, buf.length, commitRun.pos);
+        const lastNl = buf.lastIndexOf(10);
+        if (lastNl >= 0) {
+          const text = buf.toString('utf8', 0, lastNl + 1);
+          commitRun.pos += lastNl + 1;
+          for (const line of text.split('\n')) {
+            if (!line) continue;
+            let j; try { j = JSON.parse(line); } catch (_) { continue; }
+            if (j.type !== 'assistant' || !j.message || !Array.isArray(j.message.content)) continue;
+            for (const b of j.message.content) {
+              if (b.type === 'tool_use' && b.name === 'Bash' && b.input) {
+                commitRun.step = commitStepLabel(b.input.command, b.input.description);
+                commitRun.seenStep = true;
+              } else if (b.type === 'text' && b.text && b.text.trim()) {
+                commitRun.summary = b.text.trim().replace(/\s+/g, ' ').slice(0, 400);
+              }
+            }
+          }
+        }
+      } finally { fs.closeSync(fd); }
+    }
+    if (commitRun.seenStep && !commitRun.done && Date.now() - commitRun.lastSeen > COMMIT_QUIESCE_MS) commitRun.done = true;
+  }
+  return { active: !commitRun.done, done: commitRun.done, action: commitRun.action, step: commitRun.step, summary: commitRun.summary };
+}
+
+function closeCommit() {
+  const run = commitRun; commitRun = null;
+  if (!run) return;
+  if (Number.isInteger(run.pid)) {
+    execFile('taskkill', ['/PID', String(run.pid), '/T', '/F'], { windowsHide: true, timeout: 8000 }, () => {});
+  }
+  // Best-effort: bring the app that was in front at launch back to the foreground.
+  const app = run.prevApp;
+  if (app && /^[A-Za-z0-9 ._-]{1,64}$/.test(app)) {
+    const name = app.replace(/\.exe$/i, '').replace(/'/g, "''");
+    const ps =
+      "$p=Get-Process -Name '" + name + "' -ErrorAction SilentlyContinue | " +
+      "Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; " +
+      "if($p){ Add-Type -Namespace W -Name N -MemberDefinition '" +
+      "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h); " +
+      "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr h,int c);'; " +
+      "[W.N]::ShowWindowAsync($p.MainWindowHandle,9); [W.N]::SetForegroundWindow($p.MainWindowHandle) }";
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, timeout: 8000 }, () => {});
+  }
 }
 
 // ---- activity: per-model token/message tallies from transcripts (incremental) ----
@@ -413,6 +530,12 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === 'POST' && p === '/commit-close') {
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    closeCommit();
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   if (p === '/data') {
     const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
@@ -426,11 +549,12 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(out));
   } else if (p === '/context') {
+    let commit = null; try { commit = readCommitStatus(); } catch (_) {}
     gitStatus(projectCwd).then((git) => {
       const fresh = Date.now() - ctx.t < 5000; // helper alive?
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
-        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git }));
+        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit }));
     });
   } else if (p === '/skills') {
     const out = {

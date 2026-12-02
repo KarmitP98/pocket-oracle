@@ -48,6 +48,9 @@
   .conn.warn{color:#f5b942}.conn.bad{color:#ff6b6b}
   .conn.relogin{cursor:pointer;text-decoration:underline;text-underline-offset:.5vmin}
   .conn.relogin:active{opacity:.6}
+  @keyframes cmspin{to{transform:rotate(360deg)}}
+  #cmSpin{display:inline-block;animation:cmspin 1s linear infinite;color:#d7a56a;font-size:3.2vmin}
+  #vCommit.done #cmSpin{display:none}
   .dot{display:inline-block;width:2.2vmin;height:2.2vmin;border-radius:50%;background:#555;margin-right:1vmin;vertical-align:middle}
   .dot.ok{background:#3fb950;box-shadow:0 0 1.4vmin #3fb950;animation:beat 2.4s ease-in-out infinite}
   .dot.stale{background:#f5b942;box-shadow:0 0 1.4vmin #f5b942}
@@ -306,6 +309,23 @@
     </div>
   </div>
 
+  <!-- COMMIT -->
+  <div class="view" id="vCommit">
+    <div class="card hdr tap cyc">
+      <div class="clock" style="font-size:9vmin">Easy Commit</div>
+      <div class="hr"><div class="date" id="cmAction">&nbsp;</div></div>
+    </div>
+    <div class="card row u5" style="gap:1.6vmin">
+      <div class="top"><span class="label" id="cmPhase">Running</span><span class="eta" id="cmSpin" aria-hidden="true">&#9679;</span></div>
+      <div id="cmStep" style="font-size:6.5vmin;font-weight:700;line-height:1.2">Starting&hellip;</div>
+      <div id="cmSum" style="font-size:3.8vmin;color:#8c897e;margin-top:.6vmin;line-height:1.35"></div>
+    </div>
+    <button class="skillbtn" id="cmClose" type="button" style="display:none">
+      <span class="sklabel">Close</span>
+      <span class="skdesc">Close the commit terminal &amp; return to Skills</span>
+    </button>
+  </div>
+
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="mDet"><div class="panel">
@@ -325,8 +345,11 @@ if(DEMO){
       breakdown:[{name:'Claude Code',pct:17},{name:'Chats',pct:0}],models:[],
       activity:{today:{msgs:96,out:62000,inp:640000,cache:12200000,sessions:2,projects:[{name:'my-project',msgs:72}]},week:{msgs:607,out:522000,inp:2050000,cache:159500000,sessions:5,projects:[]},
       byModel:[{model:'claude-sonnet-5-5',todayMsgs:90,todayOut:60000,weekMsgs:582,weekOut:510000}]}};
-    else if(/\/context/.test(u))body={helper:true,app:'code',locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
+    else if(/\/context/.test(u)){body={helper:true,app:'code',locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
       media:{title:'Midnight City',artist:'M83',album:"Hurry Up, We're Dreaming",status:'Playing',pos:83,end:243}};
+      if(Q.get('mode')==='commit')body.commit=Q.has('done')
+        ?{active:false,done:true,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
+        :{active:true,done:false,action:'pr',step:'Committing'};}
     else if(/\/laptop/.test(u))body={cpu:12,mem:{total:34359738368,free:15032385536},uptime:3*86400+7200,battery:{pct:87,charging:true}};
     return Promise.resolve({ok:true,json:function(){return Promise.resolve(body)}});
   };
@@ -412,6 +435,7 @@ function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('pa
 var BROWSERS={chrome:1,msedge:1,firefox:1,brave:1,opera:1,vivaldi:1,arc:1};
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
 function candidate(c){
+  if(c&&c.commit&&(c.commit.active||c.commit.done))return 'commit'; // live easy-commit takes over
   if(!c||!c.helper)return 'dev';
   if(c.locked||c.idleSec>=IDLE_SEC)return 'idle';
   var a=(c.app||'').toLowerCase();
@@ -425,14 +449,37 @@ function candidate(c){
 function setMode(m){
   if(m===curMode)return;
   curMode=m;
-  ['Dev','Media','Idle','Skills'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  ['Dev','Media','Idle','Skills','Commit'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
   if(m==='skills')loadSkills();
+  if(m==='commit')renderCommit();
   render();
+}
+var CM_ACT={commit:'Commit',push:'Commit + Push',pr:'Commit + Push + PR',merge:'Commit + Push + PR + Merge'};
+function renderCommit(){
+  var k=ctx&&ctx.commit;if(!k)return;
+  $('cmAction').textContent=CM_ACT[k.action]||'';
+  $('cmStep').textContent=k.step||(k.done?'Done':'Starting…');
+  $('cmSum').textContent=k.summary||'';
+  $('cmPhase').textContent=k.done?'Finished':'Running';
+  $('cmClose').style.display=k.done?'':'none'; // [hidden] loses to .skillbtn's display rule
+  var v=$('vCommit');if(k.done)v.classList.add('done');else v.classList.remove('done');
+}
+function closeCommit(){
+  if(DEMO){toast('(demo) would close commit terminal');goSkills();return}
+  fetch('/commit-close',{method:'POST',headers:{'X-Panel':'1'}})
+    .then(function(){toast('Commit terminal closed')}).catch(function(){toast('Could not close')});
+  goSkills();
+}
+function goSkills(){ // land on the Skills screen after a commit
+  try{localStorage.setItem('panelMode','skills')}catch(e){}
+  if(ctx)ctx.commit=null;
+  decideMode();render();tick();
 }
 function decideMode(){
   var pin=pinned();
   if(pin){pending=null;setMode(pin);return}
   var c=candidate(ctx);
+  if(c==='commit'||curMode==='commit'){pending=null;setMode(c);return} // entering/leaving commit is instant
   if(curMode===null||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving idle is instant
   if(c===curMode){pending=null;return}
   var now=Date.now();
@@ -443,7 +490,7 @@ function ctxPoll(){
   fetch('/context',{cache:'no-store'}).then(function(r){return r.json()}).then(function(c){
     ctx=c;ctxAt=Date.now();
     if(c&&c.media&&c.media.status==='Playing')pausedSince=null;else if(pausedSince===null)pausedSince=Date.now();
-    decideMode();renderMedia();renderVol();render();
+    decideMode();renderMedia();renderVol();renderCommit();render();
   }).catch(function(){ctx=null;decideMode()});
 }
 function cycleMode(e){
@@ -692,6 +739,7 @@ $('skA_push').onclick=function(e){e.stopPropagation();runSkill('push')};
 $('skA_pr').onclick=function(e){e.stopPropagation();runSkill('pr')};
 $('skA_merge').onclick=function(e){e.stopPropagation();runSkill('merge')};
 $('skBack').onclick=function(e){e.stopPropagation();skShowList()};
+$('cmClose').onclick=function(e){e.stopPropagation();closeCommit()};
 
 /* ---- accessibility: tappable cards are buttons (keyboard + screen reader) ---- */
 function lab(sel,txt){qa(sel).forEach(function(e){if(!e.getAttribute('aria-label'))e.setAttribute('aria-label',txt)})}
