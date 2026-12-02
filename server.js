@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 
 const PORT = Number(process.env.PORT || 8080);
 const API_URL = process.env.USAGE_API_URL || 'https://api.anthropic.com/api/oauth/usage';
-const POLL_MS = Number(process.env.POLL_MS || 60000);
+const POLL_MS = Number(process.env.POLL_MS || 120000);
 const STALE_MS = 3 * POLL_MS;
 const CLAUDE_DIR = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
 const CRED_PATH = path.join(CLAUDE_DIR, '.credentials.json');

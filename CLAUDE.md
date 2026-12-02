@@ -86,5 +86,5 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
 
 ## Configuration
 
-Env vars: `PORT` (8080), `POLL_MS` (60000), `CLAUDE_DIR` (`~/.claude`),
+Env vars: `PORT` (8080), `POLL_MS` (120000), `CLAUDE_DIR` (`~/.claude`),
 `USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file).
