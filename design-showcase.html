@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Oracle — Design Showcase</title>
+<style>
+  /* Tokens mirror index.html exactly. This page is reference-only; keep it in sync with DESIGN_GUIDE.md. */
+  *{box-sizing:border-box;margin:0}
+  html,body{background:#000;color:#ece9df;font-family:system-ui,"Segoe UI",Roboto,sans-serif}
+  body{background:radial-gradient(130% 80% at 20% 0%,#14141c 0%,#07070a 55%,#000 100%);min-height:100%;
+       padding:40px clamp(16px,4vw,64px) 80px;line-height:1.5}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  /* accent families (verbatim from index.html) */
+  .u5{--c:#ff8a5c;--c1:#ffa273;--c2:#ff5c8a;--glow:rgba(255,110,100,.45)}
+  .u7{--c:#4fb3ff;--c1:#6fd0ff;--c2:#5b7cff;--glow:rgba(90,150,255,.45)}
+  .lap{--c:#5fcf80;--c1:#8ff0a8;--c2:#2fb36b;--glow:rgba(70,200,120,.4)}
+  .cpu{--c:#b98cff;--c1:#d2b0ff;--c2:#8a5cff;--glow:rgba(150,100,255,.4)}
+  .mem{--c:#4fd6d0;--c1:#8ff0ea;--c2:#2aa6c8;--glow:rgba(60,200,200,.4)}
+  .crit{--c1:#ff9a9a;--c2:#ff3b3b;--glow:rgba(255,60,60,.6)}
+
+  /* page chrome (showcase-only, not part of the design system) */
+  header{max-width:1100px;margin:0 auto 32px}
+  h1{font-size:34px;font-weight:800;letter-spacing:-.5px}
+  .lede{color:#8c897e;font-size:15px;margin-top:8px;max-width:70ch}
+  .lede code{color:#b3b0a4;background:rgba(255,255,255,.06);padding:1px 6px;border-radius:5px}
+  main{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  section{border:1px solid #20202a;border-radius:16px;padding:22px 24px;
+          background:linear-gradient(135deg,rgba(255,255,255,.04),rgba(255,255,255,.008) 60%)}
+  h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8c897e;font-weight:700;margin-bottom:18px}
+  h3{font-size:13px;color:#b3b0a4;font-weight:700;margin:4px 0 10px}
+  .grid{display:grid;gap:14px}
+  .note{color:#8c897e;font-size:13px;margin-top:12px}
+  .mono{font-family:ui-monospace,Consolas,"Courier New",monospace}
+
+  /* swatches */
+  .swatches{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .sw{border:1px solid #20202a;border-radius:10px;overflow:hidden;background:#0c0c10}
+  .sw .chip{height:64px}
+  .sw .meta{padding:8px 10px;font-size:11px}
+  .sw .meta b{display:block;font-size:12px;color:#ece9df;font-weight:600}
+  .sw .meta span{color:#8c897e;font-family:ui-monospace,Consolas,monospace}
+
+  /* the real card token */
+  .card{border-radius:4vmin;border:1px solid #20202a;background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);
+        box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+
+  /* gradient number */
+  .num{font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;
+       background:linear-gradient(180deg,var(--c1),var(--c2));-webkit-background-clip:text;background-clip:text;
+       color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 1.6vmin var(--glow))}
+  .num small{font-size:.42em;font-weight:700;opacity:.75;margin-left:.4vmin}
+  .numrow{display:flex;gap:40px;flex-wrap:wrap;align-items:center}
+  .numrow .num{font-size:72px}
+  .numrow .cap{font-size:12px;color:#8c897e;text-align:center;margin-top:6px}
+  .numrow figure{text-align:center}
+
+  /* rings */
+  .ring{position:relative;width:120px;height:120px}
+  .ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg);filter:drop-shadow(0 0 1.6vmin var(--glow))}
+  .ring circle{fill:none;stroke-width:10;stroke-linecap:round}
+  .ring .rb{stroke:#15151c}
+  .ring .rf{stroke-dasharray:0 277}
+  .ring .rf.hot{stroke:#ff4d4d}
+  .rn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .rn .num{font-size:30px}
+  .ringrow{display:flex;gap:28px;flex-wrap:wrap}
+  .ringrow figure{text-align:center}
+  .ringrow .sl{display:block;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:#b3b0a4;font-weight:700;margin-top:10px}
+
+  /* track / fill */
+  .track{position:relative;height:28px;border-radius:99px;overflow:hidden;background:
+           linear-gradient(90deg,transparent calc(25% - 1px),rgba(255,255,255,.07) 25%,transparent calc(25% + 1px),
+                                 transparent calc(50% - 1px),rgba(255,255,255,.07) 50%,transparent calc(50% + 1px),
+                                 transparent calc(75% - 1px),rgba(255,255,255,.07) 75%,transparent calc(75% + 1px)),
+           #141418;box-shadow:inset 0 .6vmin 1.4vmin rgba(0,0,0,.7);margin:8px 0 16px}
+  .fill{position:absolute;top:0;bottom:0;left:0;border-radius:99px;background:linear-gradient(90deg,var(--c2),var(--c1));
+        box-shadow:0 0 2.8vmin var(--glow);overflow:hidden}
+  .fill::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;
+        background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);animation:shine 4s ease-in-out infinite}
+  .fill.hot{background:linear-gradient(90deg,#ff3b3b,#ff8a8a);box-shadow:0 0 2.8vmin rgba(255,60,60,.6)}
+  @keyframes shine{0%{transform:translateX(-120%)}60%,100%{transform:translateX(320%)}}
+
+  /* labels, dots, status */
+  .label{font-size:15px;letter-spacing:1.5px;text-transform:uppercase;color:#b3b0a4;font-weight:700}
+  .statusrow{display:flex;gap:26px;flex-wrap:wrap;align-items:center;font-size:14px;color:#b3b0a4}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;margin-right:8px;vertical-align:middle}
+  .dot.ok{background:#3fb950;box-shadow:0 0 6px #3fb950;animation:beat 2.4s ease-in-out infinite}
+  .dot.stale{background:#f5b942;box-shadow:0 0 6px #f5b942}
+  .dot.bad{background:#ff5d5d;box-shadow:0 0 6px #ff5d5d}
+  @keyframes beat{50%{box-shadow:0 0 1px #3fb950}}
+
+  /* buttons */
+  .btnrow{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+  .cb{width:64px;height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .cb svg{width:30px;height:30px;fill:#ece9df}
+  .cb.main{background:linear-gradient(90deg,var(--c2),var(--c1));border-color:transparent;box-shadow:0 0 3.4vmin var(--glow)}
+  .cb.main svg{fill:#fff;width:34px;height:34px}
+  .vb{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid #34343f;cursor:pointer;
+      background:linear-gradient(180deg,#26262e,#16161b);box-shadow:0 .4vmin 1.2vmin rgba(0,0,0,.5);
+      font-size:30px;font-weight:600;color:#ece9df}
+  .toast{display:inline-block;background:#1d1d25;border:1px solid #34343f;border-radius:30px;padding:12px 30px;font-size:15px}
+
+  /* permission option samples */
+  .qopts{display:flex;flex-direction:column;gap:12px;max-width:520px}
+  .qopt{display:flex;align-items:center;gap:10px;border-radius:16px;border:1px solid #20202a;color:#f2efe4;padding:16px 20px;font-size:16px;
+        background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+  .qopt.sel{border-color:#6fd0ff;background:linear-gradient(135deg,rgba(111,208,255,.24),rgba(111,208,255,.06) 60%)}
+  .qopt.allow{border-color:#2fbf71;background:#1f9d57;color:#fff}
+  .qopt.deny{border-color:#e5484d;background:#c4343a;color:#fff}
+
+  .demo-card{padding:22px 26px;display:flex;flex-direction:column;gap:12px;max-width:420px}
+  .demo-card .num{font-size:56px}
+  .typ{display:flex;flex-direction:column;gap:10px}
+  .typ .row{display:flex;align-items:baseline;gap:16px;border-bottom:1px solid #16161c;padding-bottom:10px}
+  .typ .row .sz{font-size:11px;color:#8c897e;font-family:ui-monospace,monospace;min-width:72px}
+  .typ .row .ex{color:#ece9df;font-weight:700}
+</style></head>
+<body>
+<header>
+  <h1>Pocket Oracle — Design Showcase</h1>
+  <p class="lede">Live reference for the <code>usage-panel</code> UI. Every token below is copied verbatim from
+  <code>index.html</code>. Read <code>DESIGN_GUIDE.md</code> first; this page is the visual half of the same system.
+  Dark OLED base, glass cards, gradient numbers, per-metric accents, <code>vmin</code> sizing, portrait only.</p>
+</header>
+<main>
+
+  <section>
+    <h2>Surface &amp; text</h2>
+    <div class="grid swatches">
+      <div class="sw"><div class="chip" style="background:#000"></div><div class="meta"><b>App base</b><span>#000 + radial</span></div></div>
+      <div class="sw"><div class="chip" style="background:#14141c"></div><div class="meta"><b>Gradient top</b><span>#14141c</span></div></div>
+      <div class="sw"><div class="chip" style="background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02))"></div><div class="meta"><b>Card fill</b><span>white .055→.012</span></div></div>
+      <div class="sw"><div class="chip" style="background:#141418"></div><div class="meta"><b>Inset well</b><span>#141418</span></div></div>
+      <div class="sw"><div class="chip" style="background:#20202a"></div><div class="meta"><b>Card border</b><span>#20202a</span></div></div>
+      <div class="sw"><div class="chip" style="background:#34343f"></div><div class="meta"><b>Control border</b><span>#34343f</span></div></div>
+      <div class="sw"><div class="chip" style="background:#ece9df"></div><div class="meta"><b>Primary text</b><span>#ece9df</span></div></div>
+      <div class="sw"><div class="chip" style="background:#b3b0a4"></div><div class="meta"><b>Secondary</b><span>#b3b0a4</span></div></div>
+      <div class="sw"><div class="chip" style="background:#8c897e"></div><div class="meta"><b>Muted</b><span>#8c897e</span></div></div>
+      <div class="sw"><div class="chip" style="background:#6c6a62"></div><div class="meta"><b>Faint</b><span>#6c6a62</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Metric accent families</h2>
+    <p class="note" style="margin-top:0;margin-bottom:16px">Each family = <span class="mono">--c / --c1 / --c2 / --glow</span> on a wrapper class. Numbers and rings read the vars, so one class recolors the whole component.</p>
+    <div class="grid swatches">
+      <div class="sw u5"><div class="chip" style="background:linear-gradient(90deg,#ff5c8a,#ffa273)"></div><div class="meta"><b>.u5 — 5-hour / media</b><span>#ff8a5c · #ffa273 · #ff5c8a</span></div></div>
+      <div class="sw u7"><div class="chip" style="background:linear-gradient(90deg,#5b7cff,#6fd0ff)"></div><div class="meta"><b>.u7 — weekly</b><span>#4fb3ff · #6fd0ff · #5b7cff</span></div></div>
+      <div class="sw lap"><div class="chip" style="background:linear-gradient(90deg,#2fb36b,#8ff0a8)"></div><div class="meta"><b>.lap — battery</b><span>#5fcf80 · #8ff0a8 · #2fb36b</span></div></div>
+      <div class="sw cpu"><div class="chip" style="background:linear-gradient(90deg,#8a5cff,#d2b0ff)"></div><div class="meta"><b>.cpu — CPU</b><span>#b98cff · #d2b0ff · #8a5cff</span></div></div>
+      <div class="sw mem"><div class="chip" style="background:linear-gradient(90deg,#2aa6c8,#8ff0ea)"></div><div class="meta"><b>.mem — memory</b><span>#4fd6d0 · #8ff0ea · #2aa6c8</span></div></div>
+      <div class="sw crit"><div class="chip" style="background:linear-gradient(90deg,#ff3b3b,#ff9a9a)"></div><div class="meta"><b>.crit — danger</b><span>#ff9a9a · #ff3b3b</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Status &amp; semantic</h2>
+    <div class="statusrow">
+      <span><span class="dot ok"></span>OK / live <span class="mono">#3fb950</span></span>
+      <span><span class="dot stale"></span>Warn / stale <span class="mono">#f5b942</span></span>
+      <span><span class="dot bad"></span>Bad / error <span class="mono">#ff5d5d</span></span>
+      <span style="color:#ff4d4d">Hot <span class="mono">#ff4d4d</span></span>
+      <span style="color:#6fd0ff">Focus / ask <span class="mono">#6fd0ff</span></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Gradient numbers — <span class="mono">.num</span></h2>
+    <div class="numrow">
+      <figure class="u5"><span class="num">52<small>%</small></span><div class="cap">.u5</div></figure>
+      <figure class="u7"><span class="num">17<small>%</small></span><div class="cap">.u7</div></figure>
+      <figure class="lap"><span class="num">87<small>%</small></span><div class="cap">.lap</div></figure>
+      <figure class="cpu"><span class="num">12<small>%</small></span><div class="cap">.cpu</div></figure>
+      <figure class="mem"><span class="num">56<small>%</small></span><div class="cap">.mem</div></figure>
+      <figure class="crit"><span class="num">94<small>%</small></span><div class="cap">.crit (hot)</div></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Progress rings — <span class="mono">.ring</span></h2>
+    <div class="ringrow" id="rings"></div>
+    <p class="note">Built by <span class="mono">ringHTML(n)</span> in index.html. SVG r=44, stroke 10, rounded caps, rotated −90°, driven by stroke-dasharray.</p>
+  </section>
+
+  <section>
+    <h2>Linear bars — <span class="mono">.track / .fill</span></h2>
+    <div class="u5"><div class="label">5-hour</div><div class="track"><div class="fill" style="width:52%"></div></div></div>
+    <div class="u7"><div class="label">Weekly</div><div class="track"><div class="fill" style="width:17%"></div></div></div>
+    <div class="crit"><div class="label">Danger / hot</div><div class="track"><div class="fill hot" style="width:94%"></div></div></div>
+  </section>
+
+  <section>
+    <h2>Typography scale</h2>
+    <div class="typ">
+      <div class="row"><span class="sz">25vmin</span><span class="ex" style="font-size:40px">12:48</span><span class="note" style="margin:0">Idle hero clock</span></div>
+      <div class="row"><span class="sz">13vmin</span><span class="ex" style="font-size:30px">13%</span><span class="note" style="margin:0">Laptop tile number</span></div>
+      <div class="row"><span class="sz">12vmin</span><span class="ex" style="font-size:28px">12:48</span><span class="note" style="margin:0">Header clock</span></div>
+      <div class="row"><span class="sz">8vmin</span><span class="ex" style="font-size:22px">Midnight City</span><span class="note" style="margin:0">Screen title</span></div>
+      <div class="row"><span class="sz">5.6vmin</span><span class="ex" style="font-size:18px">Which database?</span><span class="note" style="margin:0">Question prompt</span></div>
+      <div class="row"><span class="sz">4.4vmin</span><span class="ex label" style="font-size:14px">5-HOUR</span><span class="note" style="margin:0">Uppercase label</span></div>
+      <div class="row"><span class="sz">3.6vmin</span><span class="ex" style="font-size:12px;color:#8c897e;font-weight:400">resets in 2h 14m</span><span class="note" style="margin:0">Caption / muted</span></div>
+    </div>
+    <p class="note">Stack: <span class="mono">system-ui,"Segoe UI",Roboto,sans-serif</span>. Numbers always <span class="mono">tabular-nums</span>. Sizes shown here are px approximations of the real <span class="mono">vmin</span> values.</p>
+  </section>
+
+  <section>
+    <h2>Buttons &amp; controls</h2>
+    <div class="btnrow u5">
+      <div class="card cb" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></div>
+      <div class="card cb main" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+      <div class="card cb" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm9-12v12h2V6h-2z"/></svg></div>
+      <div class="vb">&minus;</div>
+      <div class="vb">+</div>
+      <span class="toast">Mode pinned: media</span>
+    </div>
+    <p class="note">Primary action = accent-filled <span class="mono">.cb.main</span> with glow. Secondary = glass card. Volume = dark round <span class="mono">.vb</span>. Icon controls need <span class="mono">aria-label</span>.</p>
+  </section>
+
+  <section>
+    <h2>Takeover: permission / question options</h2>
+    <div class="qopts">
+      <div class="qopt sel">PostgreSQL — relational, strong consistency</div>
+      <div class="qopt">SQLite — embedded, zero setup</div>
+      <div class="qopt allow">1. Yes</div>
+      <div class="qopt deny">4. No</div>
+    </div>
+    <p class="note">Selected = <span class="mono">#6fd0ff</span> ring. Permission allow/deny use the solid semantic greens/reds.</p>
+  </section>
+
+  <section>
+    <h2>Card + elevation</h2>
+    <div class="card demo-card u7">
+      <div class="label">Weekly<span style="color:#6c6a62;margin-left:6px">›</span></div>
+      <span class="num">17<small>%</small></span>
+      <div class="note" style="margin:0">resets in 3d 10h</div>
+    </div>
+    <p class="note">The glass look = 1px <span class="mono">#20202a</span> border + diagonal white fill + drop shadow + inset top highlight. Always reuse <span class="mono">.card</span>.</p>
+  </section>
+
+</main>
+<script>
+  /* same ring builder shape as index.html */
+  var RC=2*Math.PI*44, n=0;
+  function ring(cls,pct,label,hot){
+    var g='sg'+(++n);
+    return '<figure class="'+cls+'"><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true">'
+     +'<defs><linearGradient id="'+g+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c1)"/></linearGradient></defs>'
+     +'<circle class="rb" cx="50" cy="50" r="44"/>'
+     +'<circle class="rf'+(hot?' hot':'')+'" cx="50" cy="50" r="44" stroke="url(#'+g+')" style="stroke-dasharray:'+(pct/100*RC)+' '+RC+'"/></svg>'
+     +'<div class="rn"><span class="num">'+pct+'<small>%</small></span></div></div><span class="sl">'+label+'</span></figure>';
+  }
+  document.getElementById('rings').innerHTML=
+    ring('u5',52,'5-hour')+ring('u7',17,'Weekly')+ring('lap',87,'Battery')+ring('cpu',12,'CPU')+ring('crit',94,'Hot',true);
+</script>
+</body></html>
