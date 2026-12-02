@@ -171,6 +171,20 @@ function openRelogin() {
   return true;
 }
 
+function cleanClaudeEnv() {
+  // If this server was started from inside a Claude Code session (or the desktop app), it inherits that session's
+  // CLAUDE_CODE_* / CLAUDECODE markers. The phone-launched `claude` would then think it is a child session and turn
+  // TRANSCRIPT SAVING OFF ("inherited CLAUDE_CODE_CHILD_SESSION marker"), so the live status panel never finds a
+  // transcript and sits on "Starting…". Launch it with a clean env. Auth (CLAUDE_CODE_OAUTH_TOKEN) is kept.
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k === 'CLAUDE_CODE_OAUTH_TOKEN') { env[k] = v; continue; }
+    if (k === 'CLAUDECODE' || k === 'CLAUDE_PID' || k === 'CLAUDE_EFFORT' || /^CLAUDE_(CODE|AGENT|PREVIEW)_/.test(k)) continue;
+    env[k] = v;
+  }
+  return env;
+}
+
 function runEasyCommit(action) {
   // action is a fixed id; map to one fixed easy-commit flag set. No caller-supplied command string.
   const flags = { commit: '', push: '-p', pr: '-p -pr', merge: '-p -pr -m' };
@@ -201,7 +215,7 @@ function runEasyCommit(action) {
   const launchedCwd = cwd;
   execFile('powershell.exe',
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '(Start-Process cmd -ArgumentList ' + psList + ' -PassThru).Id'],
-    { cwd, windowsHide: true, timeout: 15000 }, (_e, stdout) => {
+    { cwd, env: cleanClaudeEnv(), windowsHide: true, timeout: 15000 }, (_e, stdout) => {
       const pid = parseInt(String(stdout || '').trim(), 10);
       if (commitRun && commitRun.cwd === launchedCwd && commitRun.pid == null && Number.isInteger(pid)) commitRun.pid = pid;
     });
