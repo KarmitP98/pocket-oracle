@@ -334,7 +334,7 @@ function row(n,u,iso,len,eta,extra){
   var left=iso?Date.parse(iso)-Date.now():null; // ring + number are drawn by stripUpd
   $('q'+n).innerHTML=iso?(left>0?'resets in<b>'+rel(left)+'</b>':'<b>resetting</b>'):'';
   $('r'+n).textContent=extra||' ';
-  $('e'+n).textContent=(eta&&eta.status==='hit')?'runs out in ~'+rel(eta.ms):'';
+  $('e'+n).textContent=(eta&&eta.status==='hit')?'at recent pace, runs out in ~'+rel(eta.ms):'';
 }
 
 /* ---- laptop tiles ---- */
