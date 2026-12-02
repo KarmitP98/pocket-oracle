@@ -304,6 +304,70 @@ function closeCommit() {
   }
 }
 
+// ---- laptop Claude question -> phone (AskUserQuestion) ----
+// A global PreToolUse hook (question-hook.js) POSTs each multiple-choice question here and keeps that
+// request OPEN. The phone shows the question, the user taps, /answer resolves the held request with the
+// chosen labels, and the hook hands them back to Claude. A PostToolUse hook calls /question-clear when
+// the laptop answered first, so the phone screen drops. Single pending question (MVP): a second one gets 409
+// and the hook falls open to its normal laptop card.
+const Q_MAX_AGE_MS = 5 * 60 * 1000; // backstop only: the hook gives up after ~90s itself, this just guarantees a dead hook can never pin the phone
+let pendingQ = null; // { id, questions, since, res }
+
+function normalizeQuestions(raw) {
+  // Accept only the AskUserQuestion shape; keep just what the phone needs. Question text and labels are
+  // returned verbatim as answer keys/values, so they are rejected (never truncated) when oversized.
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 4) return null;
+  const out = [];
+  for (const q of raw) {
+    if (!q || typeof q.question !== 'string' || !q.question || q.question.length > 1000) return null;
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) return null;
+    const options = [];
+    for (const o of q.options) {
+      if (!o || typeof o.label !== 'string' || !o.label || o.label.length > 300) return null;
+      options.push({ label: o.label, description: typeof o.description === 'string' ? o.description.slice(0, 400) : '' });
+    }
+    out.push({ question: q.question, header: typeof q.header === 'string' ? q.header.slice(0, 40) : '', multiSelect: q.multiSelect === true, options });
+  }
+  return out;
+}
+
+function validateAnswers(questions, answers) {
+  // Every question answered, every value one of the labels Claude itself offered. Phone can't inject free text.
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return null;
+  const out = {};
+  for (const q of questions) {
+    if (!Object.prototype.hasOwnProperty.call(answers, q.question)) return null;
+    const v = answers[q.question], labels = q.options.map((o) => o.label);
+    if (q.multiSelect) {
+      if (!Array.isArray(v) || v.length < 1 || v.length > labels.length || new Set(v).size !== v.length) return null;
+      if (!v.every((x) => typeof x === 'string' && labels.includes(x))) return null;
+      out[q.question] = v;
+    } else {
+      if (typeof v !== 'string' || !labels.includes(v)) return null;
+      out[q.question] = v;
+    }
+  }
+  return out;
+}
+
+function dropQuestion(code, body) {
+  // Clear pending state and finish the held hook request (200 + answers, or an empty code the hook treats as "fall open").
+  const q = pendingQ; pendingQ = null;
+  if (!q || !q.res || q.res.writableEnded) return;
+  try {
+    if (body) { q.res.writeHead(code, { 'Content-Type': 'application/json' }); q.res.end(JSON.stringify(body)); }
+    else { q.res.writeHead(code); q.res.end(); }
+  } catch (_) {}
+}
+
+function expireQuestion() { if (pendingQ && Date.now() - pendingQ.since > Q_MAX_AGE_MS) dropQuestion(204); }
+
+function readJsonBody(req, res, cap, cb) {
+  let body = '', dead = false;
+  req.on('data', (c) => { body += c; if (body.length > cap && !dead) { dead = true; req.destroy(); } });
+  req.on('end', () => { if (dead) return; let b = null; try { b = JSON.parse(body); } catch (_) {} cb(b); });
+}
+
 // ---- activity: per-model token/message tallies from transcripts (incremental) ----
 const scanState = new Map(); // file -> { pos, recs: Map(messageId -> rec) }
 let activity = { today: null, week: null, byModel: [] };
@@ -536,6 +600,41 @@ const server = http.createServer((req, res) => {
     res.writeHead(204).end();
     return;
   }
+  if (req.method === 'POST' && p === '/question') {
+    // Called by the global PreToolUse hook. The response is HELD open until the phone answers (/answer),
+    // the laptop answers first (/question-clear), or it expires. Any non-200 tells the hook to fall open.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 64 * 1024, (b) => {
+      const questions = b && typeof b.id === 'string' && b.id.length <= 200 ? normalizeQuestions(b.questions) : null;
+      if (!questions) { res.writeHead(400).end(); return; }
+      expireQuestion();
+      if (pendingQ) { res.writeHead(409).end(); return; }
+      pendingQ = { id: b.id, questions, since: Date.now(), res };
+      res.on('close', () => { if (pendingQ && pendingQ.res === res && !res.writableEnded) pendingQ = null; }); // hook died mid-wait
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/answer') {
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 8 * 1024, (b) => {
+      expireQuestion();
+      if (!pendingQ || !b || b.id !== pendingQ.id) { res.writeHead(409).end(); return; }
+      const answers = validateAnswers(pendingQ.questions, b.answers);
+      if (!answers) { res.writeHead(400).end(); return; }
+      dropQuestion(200, { answers });
+      res.writeHead(204).end();
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/question-clear') {
+    // Called by the PostToolUse hook: the question was answered (on the laptop), so release the phone.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 1024, (b) => {
+      if (pendingQ && b && b.id === pendingQ.id) dropQuestion(204);
+      res.writeHead(204).end();
+    });
+    return;
+  }
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   if (p === '/data') {
     const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
@@ -550,11 +649,13 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(out));
   } else if (p === '/context') {
     let commit = null; try { commit = readCommitStatus(); } catch (_) {}
+    expireQuestion();
+    const question = pendingQ ? { id: pendingQ.id, questions: pendingQ.questions } : null;
     gitStatus(projectCwd).then((git) => {
       const fresh = Date.now() - ctx.t < 5000; // helper alive?
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
-        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit }));
+        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit, question }));
     });
   } else if (p === '/skills') {
     const out = {

@@ -208,6 +208,21 @@
   .skillbtn:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%);transform:scale(.99)}
   .skback{flex:0 0 auto;width:100%;border-radius:3vmin;border:1px solid #20202a;background:transparent;font:inherit;font-size:4.4vmin;color:#8c897e;padding:2.2vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .skback:active{background:rgba(255,255,255,.06)}
+  /* QUESTION: a Claude multiple-choice card from the laptop, answered here */
+  #vQuestion{grid-template-rows:auto 1fr auto}
+  .qbody{display:flex;flex-direction:column;gap:3vmin;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
+  .qbox{display:flex;flex-direction:column;gap:1.8vmin}
+  .qchip{font-size:3.2vmin;letter-spacing:.1em;text-transform:uppercase;color:#6fd0ff;font-weight:700;padding:0 1vmin}
+  .qtext{font-size:5.6vmin;font-weight:700;line-height:1.25;color:#f2efe4;padding:0 1vmin}
+  .qopt{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:.8vmin;text-align:left;border-radius:4vmin;border:1px solid #20202a;
+        font:inherit;color:#f2efe4;padding:3.6vmin 4.5vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
+        background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+  .qopt .sklabel{font-size:5vmin}
+  .qopt:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%)}
+  .qopt.sel{border-color:#6fd0ff;background:linear-gradient(135deg,rgba(111,208,255,.24),rgba(111,208,255,.06) 60%)}
+  .qsend{width:100%;border-radius:4vmin;border:1px solid #2d6d94;background:linear-gradient(135deg,#1c4a66,#143349);font:inherit;font-size:5vmin;font-weight:700;color:#f2efe4;
+         padding:3.4vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .qsend:disabled{opacity:.35;cursor:default}
 </style></head><body>
 <div class="rot">Rotate the phone to portrait</div>
 <div class="wrap" id="g">
@@ -326,6 +341,16 @@
     </button>
   </div>
 
+  <!-- QUESTION: takes over whenever Claude on the laptop asks a multiple-choice question -->
+  <div class="view" id="vQuestion">
+    <div class="card hdr">
+      <div class="clock" style="font-size:9vmin">Claude asks</div>
+      <div class="hr"><div class="date" id="qPos">&nbsp;</div></div>
+    </div>
+    <div class="qbody" id="qBody"></div>
+    <button class="qsend" id="qSend" type="button" style="display:none" disabled>Send answer</button>
+  </div>
+
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="mDet"><div class="panel">
@@ -347,6 +372,11 @@ if(DEMO){
       byModel:[{model:'claude-sonnet-5-5',todayMsgs:90,todayOut:60000,weekMsgs:582,weekOut:510000}]}};
     else if(/\/context/.test(u)){body={helper:true,app:'code',locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
       media:{title:'Midnight City',artist:'M83',album:"Hurry Up, We're Dreaming",status:'Playing',pos:83,end:243}};
+      if(Q.get('mode')==='question'){body.question={id:'demo:1',questions:[
+        {question:'Which database should the panel use?',header:'Database',multiSelect:false,options:[
+          {label:'PostgreSQL',description:'Relational, strong consistency'},{label:'SQLite',description:'Embedded, zero setup'},{label:'MongoDB',description:'Document store'}]}]};
+        if(Q.has('multi'))body.question.questions.push({question:'Which sections should the report include?',header:'Sections',multiSelect:true,options:[
+          {label:'Summary',description:'One-paragraph overview'},{label:'Charts',description:''},{label:'Raw data',description:'Full tables'}]});}
       if(Q.get('mode')==='commit')body.commit=Q.has('done')
         ?{active:false,done:true,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
         :{active:true,done:false,action:'pr',step:'Committing'};}
@@ -449,11 +479,70 @@ function candidate(c){
 function setMode(m){
   if(m===curMode)return;
   curMode=m;
-  ['Dev','Media','Idle','Skills','Commit'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  ['Dev','Media','Idle','Skills','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
   if(m==='skills')loadSkills();
   if(m==='commit')renderCommit();
+  if(m==='question')renderQuestion();
   render();
 }
+/* ---- laptop Claude question: shown + answered here, answer flows back to the laptop session ---- */
+var qId=null, qSel=[], qSending=false, qAnsweredId=null;
+function qComplete(){return qSel.every(function(s){return s.length>0})}
+function renderQuestion(){
+  var k=ctx&&ctx.question;
+  if(!k){qId=null;return}
+  if(k.id===qId)return; // already built for this question; don't wipe the user's selections on every 2s poll
+  qId=k.id;qSending=false;
+  qSel=k.questions.map(function(){return []});
+  var quick=k.questions.length===1&&!k.questions[0].multiSelect; // one single-choice question: a tap answers it
+  var body=$('qBody'),send=$('qSend');
+  body.innerHTML='';body.scrollTop=0;
+  $('qPos').textContent=k.questions.length>1?k.questions.length+' questions':' ';
+  send.style.display=quick?'none':'';send.disabled=true;
+  k.questions.forEach(function(q,qi){
+    var box=document.createElement('div');box.className='qbox';
+    if(q.header){var ch=document.createElement('div');ch.className='qchip';ch.textContent=q.header;box.appendChild(ch)}
+    var t=document.createElement('div');t.className='qtext';t.textContent=q.question;box.appendChild(t);
+    q.options.forEach(function(o){
+      var b=document.createElement('button');b.type='button';b.className='qopt';
+      var l=document.createElement('span');l.className='sklabel';l.textContent=o.label;b.appendChild(l);
+      if(o.description){var d=document.createElement('span');d.className='skdesc';d.textContent=o.description;b.appendChild(d)}
+      b.onclick=function(e){
+        e.stopPropagation();
+        if(qSending)return;
+        if(q.multiSelect){
+          var i=qSel[qi].indexOf(o.label);
+          if(i>=0)qSel[qi].splice(i,1);else qSel[qi].push(o.label);
+          b.classList.toggle('sel',i<0);
+        }else{
+          qSel[qi]=[o.label];
+          Array.prototype.forEach.call(box.querySelectorAll('.qopt'),function(x){x.classList.remove('sel')});
+          b.classList.add('sel');
+        }
+        if(quick){sendAnswer();return}
+        send.disabled=!qComplete();
+      };
+      box.appendChild(b);
+    });
+    body.appendChild(box);
+  });
+}
+function sendAnswer(){
+  var k=ctx&&ctx.question;
+  if(!k||qSending||!qComplete())return;
+  var answers={};
+  k.questions.forEach(function(q,qi){answers[q.question]=q.multiSelect?qSel[qi].slice():qSel[qi][0]});
+  if(DEMO){toast('(demo) would send: '+JSON.stringify(answers));return}
+  qSending=true;$('qSend').disabled=true;
+  fetch('/answer',{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify({id:k.id,answers:answers})})
+    .then(function(r){
+      if(r.ok||r.status===204||r.status===409){ // 409 = already answered on the laptop; either way we're done
+        toast(r.status===409?'Already answered on laptop':'Sent to laptop');
+        qAnsweredId=k.id;ctx.question=null;qId=null;decideMode();render();
+      }else{qSending=false;$('qSend').disabled=!qComplete();toast('Could not send answer')}
+    }).catch(function(){qSending=false;$('qSend').disabled=!qComplete();toast('Laptop unreachable')});
+}
+$('qSend').onclick=function(e){e.stopPropagation();sendAnswer()};
 var CM_ACT={commit:'Commit',push:'Commit + Push',pr:'Commit + Push + PR',merge:'Commit + Push + PR + Merge'};
 function renderCommit(){
   var k=ctx&&ctx.commit;if(!k)return;
@@ -476,12 +565,13 @@ function goSkills(){ // land on the Skills screen after a commit
   decideMode();render();tick();
 }
 function decideMode(){
+  if(ctx&&ctx.question){pending=null;setMode('question');return} // a laptop Claude question overrides everything, even a live commit
   var cc=ctx&&ctx.commit&&(ctx.commit.active||ctx.commit.done);
   if(cc){pending=null;setMode('commit');return} // a live commit overrides everything, even a pinned screen
   var pin=pinned();
   if(pin){pending=null;setMode(pin);return}
   var c=candidate(ctx);
-  if(curMode===null||curMode==='commit'||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving commit/idle is instant
+  if(curMode===null||curMode==='commit'||curMode==='question'||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving commit/question/idle is instant
   if(c===curMode){pending=null;return}
   var now=Date.now();
   if(c!==pending){pending=c;pendingSince=now;return} // new candidate: start the clock, don't switch yet
@@ -490,8 +580,9 @@ function decideMode(){
 function ctxPoll(){
   fetch('/context',{cache:'no-store'}).then(function(r){return r.json()}).then(function(c){
     ctx=c;ctxAt=Date.now();
+    if(c&&c.question&&c.question.id===qAnsweredId)c.question=null; // a poll that was in flight when we answered
     if(c&&c.media&&c.media.status==='Playing')pausedSince=null;else if(pausedSince===null)pausedSince=Date.now();
-    decideMode();renderMedia();renderVol();renderCommit();render();
+    renderQuestion();decideMode();renderMedia();renderVol();renderCommit();render();
   }).catch(function(){ctx=null;decideMode()});
 }
 function cycleMode(e){
