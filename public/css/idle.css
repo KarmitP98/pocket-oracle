@@ -1,0 +1,14 @@
+/* Idle screen: big clock and usage strip. */
+/* Idle */
+.icenter{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bigclock{font-size:25vmin;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.6vmin;white-space:nowrap;
+          background:linear-gradient(180deg,#fff,#9aa0b8);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.bigclock .ap{font-size:7.5vmin;letter-spacing:0;margin-left:1.4vmin;-webkit-text-fill-color:#8c897e;color:#8c897e}
+.idate{font-size:6vmin;color:#8c897e;margin-top:2vmin}
+.ilap{font-size:4.4vmin;color:#8c897e;margin-top:2.4vmin}
+.strip{padding:3vmin 4.5vmin}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:4vmin}
+.si{display:flex;flex-direction:column;align-items:center;gap:1.6vmin}
+.si .ringHost{width:34vmin}
+.si .rn .num{font-size:9.5vmin}
+.si .sl{font-size:3.8vmin;letter-spacing:.4vmin;text-transform:uppercase;color:#b3b0a4;font-weight:700}

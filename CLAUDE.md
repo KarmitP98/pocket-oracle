@@ -16,7 +16,7 @@ live visual reference in [`design-showcase.html`](design-showcase.html). Every a
 — and every human — MUST obey it. This is a gate, not a suggestion.**
 
 Before writing, editing, or generating ANY front-end code (anything touching
-`index.html`'s markup, CSS, or visual JS, or the showcase page), you MUST:
+`public/` markup, CSS, or visual JS, or the showcase page), you MUST:
 
 1. **Read `DESIGN_GUIDE.md` in full first.** Do not rely on memory or on this
    summary. If you have not read it this session, read it now.
@@ -29,12 +29,12 @@ Before writing, editing, or generating ANY front-end code (anything touching
    pills). Font stack is system fonts only — never add a web font or CDN asset.
 4. **A new metric reuses an accent family (§3.4) or adds a documented row to the
    guide FIRST, then uses it.** Inventing an undocumented accent hue is forbidden.
-5. **Honor the project constraints (§2):** zero npm deps, everything stays inside
-   the one `index.html` file, portrait only, `?demo=1` must still render, and all
+5. **Honor the project constraints (§2):** zero npm deps, no build step (plain
+   `public/css` + `public/js` files, classic `<script src>`), portrait only, `?demo=1` must still render, and all
    motion must degrade under `prefers-reduced-motion`.
 6. **If a token or pattern genuinely must change, update `DESIGN_GUIDE.md` AND
    `design-showcase.html` in the same change** so the guide, the showcase, and
-   `index.html` never drift apart.
+   `public/` never drift apart.
 7. **Run the §9 checklist in the guide** and satisfy every box before considering a
    front-end change done.
 
@@ -46,7 +46,7 @@ same as a failing build.
 
 - Run server alone (laptop only): `node server.js` then open <http://localhost:8080>
 - Full launch + phone link: `powershell -ExecutionPolicy Bypass -File start.ps1`
-- Preview UI with fake data, no server: open `index.html?demo=1&mode=dev` (or `media` / `idle`, plus `&provider=antigravity`)
+- Preview UI with fake data, no server: open `public/index.html?demo=1&mode=dev` (or `media` / `idle`, plus `&provider=antigravity`)
 
 No build, no lint, no test suite. Verify changes by eye in demo mode, or against
 a live `node server.js`.
@@ -58,29 +58,43 @@ Three processes, data flows one direction toward the phone:
 ```
 phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthropic.com
                                         |-- Codex App Server (local stdio)
-                                        |-- ctx-helper.ps1 (persistent child)
+                                        |-- scripts/ctx-helper.ps1 (persistent child)
                                         +-- git / battery / CPU / mem / transcript scan (local)
 ```
 
-- **server.js** — zero-dep Node HTTP server, binds `127.0.0.1` only. Polls the
-  usage API, serves `index.html` and JSON endpoints. State lives in module-level
-  objects (`cache`, `activity`, `ctx`, `hist`), not a store.
-- **index.html** — the entire UI in one file (plain HTML/CSS/JS, no framework,
-  ES5-style). Portrait only. Three screens: Dev / Media / Idle, chosen by
-  `decideMode()` from `/context`. ~625 lines.
-- **ctx-helper.ps1** — long-running PowerShell child spawned by `startHelper()`.
+- **server.js** — entry point only; calls `src/app.js`. Zero-dep Node HTTP server,
+  binds `127.0.0.1` only. Polls the usage APIs, serves `public/` and JSON endpoints.
+  State lives in the module that owns it (module-level objects, read by others via
+  getters), not a store. `src/` layout, one job per file:
+  - `config.js` (env + paths), `app.js` (listen + loops), `router.js` (route table,
+    `X-Panel` gate, 405/404), `http-util.js`, `eta.js`, `transcripts.js` (shared JSONL tail/walk)
+  - `routes/` — `actions`, `asks`, `antigravity`, `status` (GET JSON), `static`
+    (fixed allowlist of `public/` files, built at startup; no path joining of request input)
+  - `providers/` — `claude` (OAuth usage poll), `codex` + `codex-client` (App Server),
+    `antigravity` (agy poll + hook ingestion)
+  - `activity/` — `claude`, `antigravity` transcript scans, shared `tally`
+  - `asks/` — `validate` (whitelists), `queue` (held hook requests)
+  - `commit/easy-commit.js`, `system/` — `helper` (ctx-helper child, volume),
+    `git`, `laptop`, `actions` (fixed laptop commands)
+- **public/** — the UI (plain HTML/CSS/JS, no framework, no build, ES5-style).
+  Portrait only. Screens: Dev / Media / Idle / Skills / Commit / Question, chosen by
+  `decideMode()` (`js/mode.js`) from `/context`. `index.html` is markup + ordered
+  `<link>`/`<script src>`; `css/` one file per screen/concern (link order = cascade
+  order); `js/` files only declare state and functions, `main.js` (loaded last) wires
+  the DOM and starts polling. `demo.js` loads first and stubs `fetch` for `?demo=1`.
+- **scripts/ctx-helper.ps1** — long-running PowerShell child spawned by `startHelper()`.
   Emits one JSON line/sec with foreground app name, usage provider, idle seconds,
   media session, and volume. Checks fixed Windows Terminal tags locally. Also applies volume commands the server drops
   in `.vol-cmd.json`. Auto-restarts if it dies.
-- **mediakey.ps1** — one-shot: presses play/pause/next/prev.
-- **open-agent-tab.ps1** — opens a dedicated Claude, Codex, or Antigravity tab in Windows Terminal with a fixed tag.
+- **scripts/mediakey.ps1** — one-shot: presses play/pause/next/prev.
+- **scripts/open-agent-tab.ps1** — opens a dedicated Claude, Codex, or Antigravity tab in Windows Terminal with a fixed tag.
 - **start.ps1** — launcher. Starts server FIRST (so panel works even if adb
   hangs/missing), then keeps the phone link alive: re-applies `adb reverse` every
   10s, redoes portrait + stay-awake + Chrome open on each reconnect.
 
 ### Server endpoints
 
-- `GET /` — serves index.html
+- `GET /` — serves `public/index.html`; `GET /css/*`, `/js/*` — its assets
 - `GET /data` — legacy top-level Claude fields plus separate usage snapshots in `providers: { claude, codex, antigravity }`
 - `GET /data?provider=codex` — Codex quota windows, details, ETA, state, stale flag
 - `GET /context` — foreground app, `devProvider`, `recentProvider`, locked, idle, media, vol, git (`git` + `gitByProvider`)
@@ -89,15 +103,15 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
   (`/relogin` opens a laptop terminal running `claude auth login`; surfaced in the
   UI only when state is `relogin`)
 - `POST /agy-status`, `POST /agy-activity` — Antigravity telemetry ingestion
-  (gated on `X-Panel: 1`, called by `agy-status-hook.js` and `agy-activity-hook.js`)
+  (gated on `X-Panel: 1`, called by `hooks/agy-status-hook.js` and `hooks/agy-activity-hook.js`)
 - `POST /question` + `POST /permission` (both held open), `POST /answer`,
   `POST /decide`, `POST /question-clear` — Claude ask sync, see below. `/context`
   carries the oldest pending `ask` (`kind` question|permission) and `askWaiting`.
 
 ### Key data pipelines
 
-- **Ask sync** (`question-hook.js`, `pending` queue): GLOBAL Claude Code hooks
-  (installed by `node install-question-hook.js` into `~/.claude/settings.json`)
+- **Ask sync** (`hooks/question-hook.js`, `src/asks/queue.js`): GLOBAL Claude Code hooks
+  (installed by `node installers/install-question-hook.js` into `~/.claude/settings.json`)
   mirror Claude's asks, from any repo/terminal/IDE/desktop app, to the phone's
   top-priority takeover screen. FIFO queue (cap 8, oldest first, "n waiting"); a
   hook POSTs and the server HOLDS the request open until the phone answers.
@@ -122,26 +136,26 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
     the normal laptop UI is all that's left. Orphaned hooks (claude killed mid-wait)
     linger until that window ends. The hook path is absolute, so re-run the installer
     if the checkout moves.
-- **Usage** (`poll`): GETs undocumented `/api/oauth/usage` with the Claude Code
+- **Usage** (`src/providers/claude.js` `poll`): GETs undocumented `/api/oauth/usage` with the Claude Code
   OAuth token. Token comes from `CLAUDE_CODE_OAUTH_TOKEN` env or
   `~/.claude/.credentials.json` (`claudeAiOauth.accessToken`). Never refreshes,
   never logs the token. On 401/403 → `relogin`; on 429 → exponential backoff
   (honours Retry-After, cap 5 min); last good reading persists to
   `.last-usage.json` and shows as `stale` on restart until a fresh poll.
-- **Codex usage** (`codex-usage.js`): starts `codex app-server` over stdio using the existing
+- **Codex usage** (`src/providers/codex-client.js`, `codex.js`): starts `codex app-server` over stdio using the existing
   Codex sign-in. Reads `account/rateLimits/read`, matches window lengths, and keeps a separate
   in-memory cache and ETA history. Dev selects the provider from focus. Media and Idle use Claude.
-- **Activity** (`scanActivity` / `readNew`): incrementally tails every recent
+- **Activity** (`src/activity/claude.js`, shared `tally.js` + `transcripts.js` `tailLines`): incrementally tails every recent
   `*.jsonl` under `~/.claude/projects`, tracking file position per file. Dedupes
   streamed assistant messages by message id, keeping the fullest `output_tokens`
   snapshot. Aggregates today/week token + message tallies per model.
-- **Antigravity usage & activity** (`pollAgy`, `agy-status-hook.js`, `agy-activity-hook.js`,
-  `install-agy-hooks.js`, `scanAgyActivity`): uses documented Antigravity
+- **Antigravity usage & activity** (`src/providers/antigravity.js`, `src/activity/antigravity.js`,
+  `hooks/agy-status-hook.js`, `hooks/agy-activity-hook.js`, `installers/install-agy-hooks.js`): uses documented Antigravity
   surfaces only (never reads OS keyrings or undocumented Google endpoints).
   - *Quota polling* (`pollAgy`): runs `agy usage --json` (Antigravity CLI v1.5.22+,
     zero tokens consumed, no conversation started) every `POLL_MS` (120s), parses
     `command.data.groups[].buckets[]`, converts `remaining_fraction` to `% used`,
-    updates `agyHist` for ETA, and persists last good reading to `.last-agy-usage.json`.
+    updates its ETA history, and persists last good reading to `.last-agy-usage.json`.
   - *CLI statusLine push* (`POST /agy-status`): optional `agy` CLI `statusLine`
     hook (installed in `~/.gemini/antigravity-cli/settings.json` with
     `stack_with_default: true`) pushes real-time `quota`, `context_window`,
@@ -152,8 +166,8 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
   - *Local transcripts* (`scanAgyActivity`): incrementally tails documented
     `transcript.jsonl` files under `~/.gemini/antigravity{,-cli,-ide}/brain/*/.system_generated/logs/`
     (`PLANNER_RESPONSE` entries) for today/week token + message tallies.
-- **ETA** (`computeEta`): linear slope of utilization over recent samples in
-  `hist` / `agyHist`, scoped to the current reset window; returns safe / hit / unknown.
+- **ETA** (`src/eta.js`): linear slope of utilization over recent samples in
+  each provider's own history, scoped to the current reset window; returns safe / hit / unknown.
 
 ## Conventions and constraints
 
@@ -168,8 +182,10 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
   command with no phone-supplied input. The helper never sends window titles or process paths.
   `/answer` only accepts labels Claude itself offered (no free text from the phone);
   `/decide` only accepts the index of an option the hook offered. The phone can only ever answer a request that a laptop hook raised.
-- **index.html stays one self-contained file** served verbatim; demo mode
-  (`?demo=1`) must keep working without a server.
+- **No build step.** `public/` is served verbatim from a fixed allowlist; plain
+  `<link>`/`<script src>` (no ES modules) so demo mode (`?demo=1`) keeps working
+  without a server, including from `file://`. One concern per file, server and UI alike.
+- Moving `hooks/` changes the absolute hook paths: re-run both installers afterwards.
 - Runtime files `.last-usage.json`, `.last-agy-usage.json`, and `.vol-cmd.json` are gitignored state, not
   config. `mockups/` is old landscape design exploration, also gitignored.
 

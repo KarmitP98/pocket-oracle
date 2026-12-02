@@ -1,5 +1,5 @@
 // Global Antigravity hook (App 2.0, CLI, IDE): reports active workspace, model, and turn timestamp to the panel server.
-// Installed in ~/.gemini/config/hooks.json (SessionStart, PostInvocation, Stop) via `node install-agy-hooks.js`.
+// Installed in ~/.gemini/config/hooks.json (SessionStart, PostInvocation, Stop) via `node installers/install-agy-hooks.js`.
 // FAILS OPEN: always prints `{}` and exits 0 so Antigravity execution is never blocked or altered.
 // Zero deps; talks to loopback only; never forwards user prompts (lastUserInput).
 'use strict';

@@ -4,14 +4,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pocket Oracle — Design Showcase</title>
 <style>
-  /* Tokens mirror index.html exactly. This page is reference-only; keep it in sync with DESIGN_GUIDE.md. */
+  /* Tokens mirror public/css exactly. This page is reference-only; keep it in sync with DESIGN_GUIDE.md. */
   *{box-sizing:border-box;margin:0}
   html,body{background:#000;color:#ece9df;font-family:system-ui,"Segoe UI",Roboto,sans-serif}
   body{background:radial-gradient(130% 80% at 20% 0%,#14141c 0%,#07070a 55%,#000 100%);min-height:100%;
        padding:40px clamp(16px,4vw,64px) 80px;line-height:1.5}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-  /* accent families (verbatim from index.html) */
+  /* accent families (verbatim from public/css/base.css) */
   .u5{--c:#ff8a5c;--c1:#ffa273;--c2:#ff5c8a;--glow:rgba(255,110,100,.45)}
   .u7{--c:#4fb3ff;--c1:#6fd0ff;--c2:#5b7cff;--glow:rgba(90,150,255,.45)}
   .lap{--c:#5fcf80;--c1:#8ff0a8;--c2:#2fb36b;--glow:rgba(70,200,120,.4)}
@@ -124,7 +124,7 @@
 <header>
   <h1>Pocket Oracle — Design Showcase</h1>
   <p class="lede">Live reference for the <code>usage-panel</code> UI. Every token below is copied verbatim from
-  <code>index.html</code>. Read <code>DESIGN_GUIDE.md</code> first; this page is the visual half of the same system.
+  <code>public/</code>. Read <code>DESIGN_GUIDE.md</code> first; this page is the visual half of the same system.
   Dark OLED base, glass cards, gradient numbers, per-metric accents, <code>vmin</code> sizing, portrait only.</p>
 </header>
 <main>
@@ -184,7 +184,7 @@
   <section>
     <h2>Progress rings — <span class="mono">.ring</span></h2>
     <div class="ringrow" id="rings"></div>
-    <p class="note">Built by <span class="mono">ringHTML(n)</span> in index.html. SVG r=44, stroke 10, rounded caps, rotated −90°, driven by stroke-dasharray.</p>
+    <p class="note">Built by <span class="mono">ringHTML(n)</span> in public/js/rings.js. SVG r=44, stroke 10, rounded caps, rotated −90°, driven by stroke-dasharray.</p>
   </section>
 
   <section>
@@ -221,6 +221,11 @@
       <button class="prov" type="button">Codex</button>
       <button class="prov pinned" type="button">Antigravity &middot; pin</button>
     </div>
+    <div class="u5" style="margin:14px 0">
+      <div style="position:relative;padding:10px 0"><div class="track"><div class="fill" style="width:38%"></div></div><div style="position:absolute;top:50%;left:38%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.6)"></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><div class="vb" style="width:44px;height:44px;font-size:14px;font-weight:800">-10</div><span class="note" style="margin:0">-2:31 left</span><div class="vb" style="width:44px;height:44px;font-size:14px;font-weight:800">+10</div></div>
+    </div>
+    <p class="note">Seek bar = <span class="mono">.seek</span> (a <span class="mono">.track</span> with a white <span class="mono">.sknob</span>, same knob as the volume slider) plus two <span class="mono">.vb.sb</span> skip buttons. Drag/tap to scrub; the laptop is told once on release.</p>
     <p class="note">Primary action = accent-filled <span class="mono">.cb.main</span> with glow. Secondary = glass card. Volume = dark round <span class="mono">.vb</span>. Provider pill = <span class="mono">.prov</span> (<span class="mono">.pinned</span> uses <span class="mono">#6fd0ff</span>). Icon controls need <span class="mono">aria-label</span>.</p>
   </section>
 
@@ -247,7 +252,7 @@
 
 </main>
 <script>
-  /* same ring builder shape as index.html */
+  /* same ring builder shape as public/js/rings.js */
   var RC=2*Math.PI*44, n=0;
   function ring(cls,pct,label,hot){
     var g='sg'+(++n);
