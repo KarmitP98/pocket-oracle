@@ -1,6 +1,7 @@
 # Long-running helper: prints one JSON line per second with the foreground app name,
 # idle seconds, now-playing media and system volume. Also applies volume commands
-# dropped in $CmdFile by the server (set / up / down / mute). Reads app NAME only (never window titles).
+# dropped in $CmdFile by the server (set / up / down / mute).
+# Only Windows Terminal titles are checked, for fixed provider tags. Titles stay local.
 # Exits when the parent node process is gone.
 param([int]$ParentPid = 0, [string]$CmdFile = '')
 $ErrorActionPreference = 'SilentlyContinue'
@@ -8,9 +9,16 @@ $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public class W {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int size);
+  public static string TerminalTitle(IntPtr h) {
+    StringBuilder text = new StringBuilder(64);
+    GetWindowText(h, text, text.Capacity);
+    return text.ToString();
+  }
   [StructLayout(LayoutKind.Sequential)] public struct LII { public uint cb; public uint t; }
   [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
   [DllImport("kernel32.dll")] public static extern uint GetTickCount();
@@ -96,16 +104,25 @@ while ($true) {
   if ($tick -le 0) {
     if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid)) { break }
     $fg = [W]::GetForegroundWindow()
-    $app = $null; $locked = $false
+    $app = $null; $locked = $false; $usageProvider = 'claude'
     if ($fg -eq [IntPtr]::Zero) { $locked = $true }
     else {
       $procId = 0; [void][W]::GetWindowThreadProcessId($fg, [ref]$procId)
-      $app = (Get-Process -Id $procId).ProcessName
+      $proc = Get-Process -Id $procId
+      $app = $proc.ProcessName
       if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
+      if ($app -eq 'Codex' -or ($app -eq 'ChatGPT' -and $proc.Path -match '\\WindowsApps\\OpenAI\.Codex_[^\\]+\\app\\ChatGPT\.exe$')) {
+        $usageProvider = 'codex'
+      } elseif ($app -eq 'WindowsTerminal') {
+        switch ([W]::TerminalTitle($fg)) {
+          'Pocket Oracle Codex' { $usageProvider = 'codex' }
+          'Pocket Oracle Claude' { $usageProvider = 'claude' }
+        }
+      }
     }
     if ($n % 2 -eq 0) { $media = Get-Media }
     $n++
-    $o = @{ app = $app; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
+    $o = @{ app = $app; usageProvider = $usageProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000); media = $media; vol = (Get-Vol) }
     [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
     $tick = 4
   }

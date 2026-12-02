@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Claude usage</title>
+<title>Pocket Oracle</title>
 <style>
   /* Portrait only. 1vmin = 1% of screen width in portrait. */
   *{box-sizing:border-box;margin:0}
@@ -238,7 +238,7 @@
   <div class="view" id="vDev">
     <div class="card hdr tap" id="tK">
       <div class="clock" id="clk">--:--</div>
-      <div class="hr"><div class="date" id="dt"></div><div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div></div>
+      <div class="hr"><div class="date" id="dt"></div><div class="date" id="usageProvider">Claude Code</div><div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div></div>
     </div>
     <div class="card rcard u5 tap" id="row5">
       <div class="ringHost" data-n="5"></div>
@@ -363,8 +363,8 @@
 <div class="modal" id="mDet"><div class="panel">
   <div class="ph"><span class="t">Details</span><button class="x">Close</button></div>
   <div class="pb">
-    <div class="sec"><h3>Weekly by model</h3><div id="detModels"></div></div>
-    <div class="sec"><h3>Activity</h3><div id="detAct"></div></div>
+    <div class="sec"><h3 id="detHeading">Weekly by model</h3><div id="detModels"></div></div>
+    <div class="sec" id="detActivity"><h3>Activity</h3><div id="detAct"></div></div>
   </div></div></div>
 <script>
 /* Demo mode: open index.html?demo=1[&mode=dev|media|idle] to preview the UI with fake sample data (no server needed). */
@@ -372,12 +372,16 @@ var Q=new URLSearchParams(location.search), DEMO=Q.has('demo');
 if(DEMO){
   window.fetch=function(u){
     var now=Date.now(),iso=function(ms){return new Date(now+ms).toISOString()},body={};
-    if(/\/data/.test(u))body={fiveHour:52,sevenDay:17,resets:{fiveHour:iso(2.2*3600e3),sevenDay:iso(3.4*864e5)},fetchedAt:iso(-20e3),state:'ok',stale:false,
+    if(u==='/data?provider=codex')body={fiveHour:32,sevenDay:64,
+      resets:{fiveHour:iso(3*3600e3),sevenDay:iso(4*864e5)},fetchedAt:iso(-20e3),state:'ok',stale:false,
+      models:[{name:'Additional Codex quota',minutes:300,pct:28,reset:iso(3*3600e3)}]};
+    else if(/\/data/.test(u))body={fiveHour:52,sevenDay:17,resets:{fiveHour:iso(2.2*3600e3),sevenDay:iso(3.4*864e5)},fetchedAt:iso(-20e3),state:'ok',stale:false,
       eta:{fiveHour:{status:'safe',ms:null},sevenDay:{status:'safe',ms:null}},project:'my-project',lastActivity:iso(-2*60e3),
       breakdown:[{name:'Claude Code',pct:17},{name:'Chats',pct:0}],models:[],
       activity:{today:{msgs:96,out:62000,inp:640000,cache:12200000,sessions:2,projects:[{name:'my-project',msgs:72}]},week:{msgs:607,out:522000,inp:2050000,cache:159500000,sessions:5,projects:[]},
       byModel:[{model:'claude-sonnet-5-5',todayMsgs:90,todayOut:60000,weekMsgs:582,weekOut:510000}]}};
-    else if(/\/context/.test(u)){body={helper:true,app:'code',locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
+    else if(/\/context/.test(u)){body={helper:true,app:'code',usageProvider:Q.get('provider')==='codex'?'codex':'claude',
+      locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
       media:{title:'Midnight City',artist:'M83',album:"Hurry Up, We're Dreaming",status:'Playing',pos:83,end:243}};
       if(Q.get('mode')==='permission'){body.ask={id:'demo:p',kind:'permission',tool:'Bash',where:'my-project',
         detail:'# Remove build output\nrm -rf dist node_modules/.cache',options:[{label:'Yes',tone:'allow'}].concat(Q.has('norule')?[]:[
@@ -431,7 +435,7 @@ function stripUpd(n,u,iso,len){
   if(u!=null&&u>0&&el!=null&&el>=3&&el<=100)pj=Math.min(100,u/el*100);
   var hot=u!=null&&u>=90;
   qa('.sf'+n).forEach(function(f){ringSet(f,(u||0)/100);f.style.opacity=(u!=null&&u>0.4)?'':'0';f.setAttribute('class','rf sf'+n+(hot?' hot':''))});
-  qa('.sp'+n).forEach(function(s){s.innerHTML=u==null?'--':Math.round(u)+'<small>%</small>';s.setAttribute('class','num sp'+n+(hot?' hot':''))});
+  qa('.sp'+n).forEach(function(s){s.innerHTML=u==null?'—':Math.round(u)+'<small>%</small>';s.setAttribute('class','num sp'+n+(hot?' hot':''))});
   qa('.sj'+n).forEach(function(j){
     var show=pj!=null&&pj>u+0.5;
     ringSet(j,show?pj/100:0);
@@ -658,7 +662,7 @@ function ctxPoll(){
     if(c&&c.ask&&c.ask.id===qAnsweredId)c.ask=null; // a poll that was in flight when we answered
     if(c&&c.media&&c.media.status==='Playing')pausedSince=null;else if(pausedSince===null)pausedSince=Date.now();
     renderQuestion();decideMode();renderMedia();renderVol();renderCommit();render();
-  }).catch(function(){ctx=null;decideMode()});
+  }).catch(function(){ctx=null;decideMode();render()});
 }
 function cycleMode(e){
   if(e)e.stopPropagation();
@@ -748,18 +752,26 @@ $('vUp').onclick=function(e){e.stopPropagation();vol.level=Math.min(100,(vol.lev
 $('vDown').onclick=function(e){e.stopPropagation();vol.level=Math.max(0,(vol.level||0)-5);vHold=Date.now()+1500;volPaint();volSend({action:'down'})};
 
 /* ---- main render ---- */
-var last=null, offline=false;
+var emptyUsage={fiveHour:null,sevenDay:null,fetchedAt:null,state:'loading',stale:true};
+var last=emptyUsage, offline=false, provider=null, usageRequest=null;
 function gitText(){
   var g=ctx&&ctx.git;if(!g||!g.branch)return '';
   return g.branch+(g.dirty?' ±'+g.dirty:'')+(g.ahead?' ↑'+g.ahead:'')+(g.behind?' ↓'+g.behind:'');
 }
 function render(){
-  if(!last)return;
-  $('g').className='wrap'+(!last.fetchedAt&&last.state!=='error'&&last.state!=='relogin'?' loading':'');
+  var selected=curMode==='dev'&&ctx&&ctx.usageProvider==='codex'?'codex':'claude';
+  if(selected!==provider){
+    provider=selected;last=emptyUsage;offline=false;usageRequest=null;
+    poll();
+  }
+  var codex=provider==='codex';
+  $('g').className='wrap'+(last.state==='loading'||(!codex&&last.state==='nodata')?' loading':'');
   var d=last, age=d.fetchedAt?Date.now()-Date.parse(d.fetchedAt):Infinity;
-  var stale=d.stale||age>STALE_MS||offline, R=d.resets||{}, E=d.eta||{};
+  var stale=d.stale||(!codex&&age>STALE_MS)||offline, R=d.resets||{}, E=d.eta||{};
   stripUpd('5',d.fiveHour,R.fiveHour,H5);stripUpd('7',d.sevenDay,R.sevenDay,H7);
+  if($('mDet').className.indexOf('on')>=0)renderDet();
   if(curMode!=='dev')return;
+  $('usageProvider').textContent=codex?'Codex':'Claude Code';
   var b=(d.breakdown||[]).filter(function(x){return x.pct>0})
         .map(function(x){return x.name+' '+Math.round(x.pct)+'%'}).join(' · ');
   var git=gitText();
@@ -773,19 +785,30 @@ function render(){
   c.onclick=null;c.setAttribute('role','status');c.removeAttribute('tabindex');c.removeAttribute('aria-label');
   u.textContent=isFinite(age)?'updated '+secs(age)+' ago':'no data yet';
   if(offline){u.textContent='server unreachable';c.className='conn bad'}
+  else if(d.state==='loading'){u.textContent='loading…'}
+  else if(codex&&d.state==='relogin'){u.textContent='Sign in to Codex';c.className='conn bad'}
   else if(d.state==='relogin'){u.textContent='re-login Claude Code';c.className='conn bad relogin';
     c.onclick=relogin;c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Re-login Claude Code on the laptop')}
-  else if(d.state==='nodata'&&d.fiveHour==null){u.textContent='no data';c.className='conn bad'}
+  else if(d.state==='nodata'&&d.fiveHour==null){u.textContent=codex?(d.message||'no data'):'no data';c.className='conn bad'}
   else if(rl){u.textContent='rate limited · '+(isFinite(age)?rel(age)+' old':'retrying');c.className='conn warn'}
-  else if(d.state==='error'){u.textContent=(isFinite(age)?'stale '+rel(age)+' · ':'')+'API error';c.className='conn bad'}
+  else if(d.state==='error'){u.textContent=isFinite(age)?'stale '+rel(age)+' · API error':(codex?d.message||'API error':'API error');c.className='conn bad'}
   else if(stale){u.textContent='stale '+(isFinite(age)?rel(age):'');c.className='conn warn'}
-  if($('mDet').className.indexOf('on')>=0)renderDet();
 }
 function poll(){
-  fetch('/data',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){last=d;offline=false;render()})
+  if(usageRequest)return;
+  var request={};
+  usageRequest=request;
+  fetch(provider==='codex'?'/data?provider=codex':'/data',{cache:'no-store'}).then(function(r){
+    if(!r.ok)throw new Error('Usage request failed');
+    return r.json();
+  }).then(function(d){
+    if(request!==usageRequest)return;
+    usageRequest=null;last=d;offline=false;render();
+  })
   .catch(function(){
-    offline=true;
-    if(!last)last={fiveHour:null,sevenDay:null,resets:{},fetchedAt:null,state:'error',stale:true};
+    if(request!==usageRequest)return;
+    usageRequest=null;offline=true;
+    if(last===emptyUsage)last={state:'error',stale:true};
     render();
   });
 }
@@ -810,8 +833,19 @@ function mrow(label,pct,color,val){
   return '<div class="m" style="--c:'+color+'"><span class="l">'+esc(label)+'</span><div class="mt"><div class="mf" style="width:'+Math.max(0,Math.min(100,pct))+'%"></div></div><span class="v">'+val+'</span></div>';
 }
 function renderDet(){
-  if(!last)return;
+  var codex=provider==='codex';
+  $('detHeading').textContent=codex?'Additional Codex quota':'Weekly by model';
+  $('detActivity').hidden=codex;
   var ms=last.models||[], h='';
+  if(codex){
+    ms.forEach(function(x){
+      var window=x.minutes===300?'5-hour':x.minutes===10080?'weekly':x.minutes?x.minutes+' min':'';
+      h+=mrow(x.name+(window?' · '+window:''),x.pct,x.pct>=90?'#ff5d5d':'#4fb3ff',Math.round(x.pct)+'%');
+      if(x.reset)h+='<div class="small">'+(Date.parse(x.reset)>Date.now()?'Resets in '+rel(Date.parse(x.reset)-Date.now()):'Resetting')+'</div>';
+    });
+    $('detModels').innerHTML=h||'<div class="note">No additional quota details.</div>';
+    return;
+  }
   if(ms.length)ms.forEach(function(x){h+=mrow(x.name,x.pct,x.pct>=90?'#ff5d5d':'#4fb3ff',Math.round(x.pct)+'%')});
   else h='<div class="note">No per-model weekly limits on this plan.</div>';
   h+='<div class="small">The light striped part of each main bar shows where you will end up at the reset if you keep your average pace so far. '
@@ -926,7 +960,7 @@ try{
 }catch(e){}
 
 setMode('dev');
-poll();ctxPoll();tick();lapPoll();
+ctxPoll();tick();lapPoll();
 setInterval(poll,15000);setInterval(ctxPoll,2000);setInterval(tick,1000);setInterval(lapPoll,10000);
 document.addEventListener('click',function(){
   var e=document.documentElement;

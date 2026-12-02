@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { URL } = require('url');
 const { execFile } = require('child_process');
+const { readCodexUsage } = require('./codex-usage');
 
 const PORT = Number(process.env.PORT || 8080);
 const API_URL = process.env.USAGE_API_URL || 'https://api.anthropic.com/api/oauth/usage';
@@ -108,7 +109,7 @@ function newestActivity() {
 // ---- context: foreground app, idle time, now-playing (persistent helper) + git status ----
 let projectCwd = null;
 let commitRun = null; // live easy-commit run launched from the phone: { cwd, action, pid, prevApp, file, pos, step, done, summary, ... }
-let ctx = { app: null, locked: false, idleSec: 0, media: null, vol: null, t: 0 };
+let ctx = { app: null, usageProvider: 'claude', locked: false, idleSec: 0, media: null, vol: null, t: 0 };
 const VOL_CMD_FILE = path.join(__dirname, '.vol-cmd.json'); // server drops a command here, the helper applies it
 function sendVolume(body) {
   // strict whitelist: set <0-100> | up | down | mute
@@ -130,7 +131,11 @@ function startHelper() {
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
       if (!line) continue;
-      try { const j = JSON.parse(line); ctx = { app: j.app || null, locked: !!j.locked, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() }; } catch (_) {}
+      try {
+        const j = JSON.parse(line);
+        ctx = { app: j.app || null, usageProvider: j.usageProvider === 'codex' ? 'codex' : 'claude',
+          locked: !!j.locked, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() };
+      } catch (_) {}
     }
   });
   ps.on('exit', () => setTimeout(startHelper, 5000)); // restart if it dies
@@ -545,13 +550,15 @@ async function laptopStats() {
 
 // ---- time-to-limit estimate: slope of utilization over recent samples ----
 const hist = []; // { t, f, s, fw, sw }  (fw/sw = window id, minute-rounded reset time)
+const codexHistory = [];
+let codexUsage = { state: 'loading', fetchedAt: null };
 const HIST_MS = 6 * 3600e3;
 const winId = (iso) => (iso ? Math.round(Date.parse(iso) / 60000) : null);
 
-function computeEta(key, wkey, lookbackMs, cur, resetIso) {
+function computeEta(history, key, wkey, lookbackMs, cur, resetIso) {
   if (cur == null || !resetIso) return { status: 'unknown', ms: null };
   const now = Date.now(), wid = winId(resetIso);
-  const pts = hist.filter((h) => h[wkey] === wid && now - h.t <= lookbackMs && h[key] != null);
+  const pts = history.filter((h) => h[wkey] === wid && now - h.t <= lookbackMs && h[key] != null);
   if (pts.length < 2) return { status: 'unknown', ms: null };
   const dt = now - pts[0].t, dv = cur - pts[0][key];
   if (dt < 5 * 60000) return { status: 'unknown', ms: null };
@@ -559,6 +566,29 @@ function computeEta(key, wkey, lookbackMs, cur, resetIso) {
   const ms = (100 - cur) / (dv / dt);
   if (now + ms >= Date.parse(resetIso)) return { status: 'safe', ms: null };
   return { status: 'hit', ms: Math.round(ms) };
+}
+
+function sampleEta(history, fiveHour, sevenDay, resets) {
+  const now = Date.now(), f = resets.fiveHour, s = resets.sevenDay;
+  history.push({ t: now, f: fiveHour, s: sevenDay, fw: winId(f), sw: winId(s) });
+  while (history.length && now - history[0].t > HIST_MS) history.shift();
+  return {
+    fiveHour: computeEta(history, 'f', 'fw', 45 * 60000, fiveHour, f),
+    sevenDay: computeEta(history, 's', 'sw', 6 * 3600e3, sevenDay, s),
+  };
+}
+
+async function pollCodex() {
+  const usage = await readCodexUsage();
+  if (usage.state === 'error') {
+    codexUsage = { ...codexUsage, ...usage };
+  } else if (usage.state === 'ok') {
+    codexUsage = { ...usage, fetchedAt: new Date().toISOString(),
+      eta: sampleEta(codexHistory, usage.fiveHour, usage.sevenDay, usage.resets) };
+  } else {
+    codexHistory.length = 0;
+    codexUsage = { ...usage, fetchedAt: null };
+  }
 }
 
 async function poll() {
@@ -592,13 +622,7 @@ async function poll() {
     cache.models = [['seven_day_opus', 'Opus'], ['seven_day_sonnet', 'Sonnet'], ['seven_day_cowork', 'Cowork'], ['seven_day_oauth_apps', 'OAuth apps']]
       .map(([k, name]) => { const w = pick(j[k]); return w.u === null ? null : { name, pct: w.u, reset: w.r }; })
       .filter(Boolean);
-    const now = Date.now();
-    hist.push({ t: now, f: f.u, s: s.u, fw: winId(f.r), sw: winId(s.r) });
-    while (hist.length && now - hist[0].t > HIST_MS) hist.shift();
-    cache.eta = {
-      fiveHour: computeEta('f', 'fw', 45 * 60000, f.u, f.r),
-      sevenDay: computeEta('s', 'sw', 6 * 3600e3, s.u, s.r),
-    };
+    cache.eta = sampleEta(hist, f.u, s.u, cache.resets);
     cache.state = 'ok'; cache.message = ''; lastAttemptOk = true; backoffMs = 0;
     try { // remember last good reading so a restart doesn't blank the panel (numbers only, no token)
       fs.writeFileSync(LAST_FILE, JSON.stringify({ fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
@@ -727,6 +751,13 @@ const server = http.createServer((req, res) => {
   }
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   if (p === '/data') {
+    if (new URLSearchParams(req.url.split('?')[1]).get('provider') === 'codex') {
+      const age = codexUsage.fetchedAt ? Date.now() - Date.parse(codexUsage.fetchedAt) : Infinity;
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ fiveHour: null, sevenDay: null, resets: {}, models: [],
+        ...codexUsage, stale: codexUsage.state !== 'ok' || age > STALE_MS }));
+      return;
+    }
     const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
     const out = {
       fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
@@ -746,6 +777,7 @@ const server = http.createServer((req, res) => {
       const fresh = Date.now() - ctx.t < 5000; // helper alive?
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
+        usageProvider: fresh ? ctx.usageProvider : 'claude',
         media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit, ask, askWaiting }));
     });
   } else if (p === '/skills') {
@@ -776,4 +808,6 @@ server.listen(PORT, '127.0.0.1', () => {
   scan(); setInterval(scan, 60000); // local files only, no API calls
   const loop = () => poll().finally(() => setTimeout(loop, backoffMs || POLL_MS));
   loop();
+  const codexLoop = () => pollCodex().finally(() => setTimeout(codexLoop, POLL_MS));
+  codexLoop();
 });

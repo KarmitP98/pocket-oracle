@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Pocket Oracle ("usage-panel"): turns an old Android phone into a context-aware
-second screen for a Windows laptop. Shows Claude Code usage (5-hour + weekly
+second screen for a Windows laptop. Shows Claude Code or Codex usage (5-hour + weekly
 rings), laptop vitals, now-playing media and volume. Windows-only, zero npm
 dependencies.
 
@@ -56,7 +56,8 @@ a live `node server.js`.
 Three processes, data flows one direction toward the phone:
 
 ```
-phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.anthropic.com
+phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthropic.com
+                                        |-- Codex App Server (local stdio)
                                         |-- ctx-helper.ps1 (persistent child)
                                         +-- git / battery / CPU / mem / transcript scan (local)
 ```
@@ -68,10 +69,11 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   ES5-style). Portrait only. Three screens: Dev / Media / Idle, chosen by
   `decideMode()` from `/context`. ~625 lines.
 - **ctx-helper.ps1** — long-running PowerShell child spawned by `startHelper()`.
-  Emits one JSON line/sec (foreground app NAME only — never window titles — idle
-  seconds, media session, volume). Also applies volume commands the server drops
+  Emits one JSON line/sec with foreground app name, usage provider, idle seconds,
+  media session, and volume. Checks fixed Windows Terminal tags locally. Also applies volume commands the server drops
   in `.vol-cmd.json`. Auto-restarts if it dies.
 - **mediakey.ps1** — one-shot: presses play/pause/next/prev.
+- **open-agent-tab.ps1** — opens a dedicated Claude or Codex tab in Windows Terminal with a fixed tag.
 - **start.ps1** — launcher. Starts server FIRST (so panel works even if adb
   hangs/missing), then keeps the phone link alive: re-applies `adb reverse` every
   10s, redoes portrait + stay-awake + Chrome open on each reconnect.
@@ -79,8 +81,9 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
 ### Server endpoints
 
 - `GET /` — serves index.html
-- `GET /data` — usage rings, resets, breakdown, per-model, activity, eta, state, stale flag
-- `GET /context` — foreground app, locked, idle, media, vol, git branch/dirty
+- `GET /data` — Claude usage rings, resets, breakdown, per-model, activity, eta, state, stale flag
+- `GET /data?provider=codex` — Codex quota windows, details, eta, state, stale flag
+- `GET /context` — foreground app, usage provider, locked, idle, media, vol, git branch/dirty
 - `GET /laptop` — CPU / mem / uptime / battery (on demand)
 - `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /relogin` — actions
   (`/relogin` opens a laptop terminal running `claude auth login`; surfaced in the
@@ -123,6 +126,9 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   never logs the token. On 401/403 → `relogin`; on 429 → exponential backoff
   (honours Retry-After, cap 5 min); last good reading persists to
   `.last-usage.json` and shows as `stale` on restart until a fresh poll.
+- **Codex usage** (`codex-usage.js`): starts `codex app-server` over stdio using the existing
+  Codex sign-in. Reads `account/rateLimits/read`, matches window lengths, and keeps a separate
+  in-memory cache and ETA history. Dev selects the provider from focus. Media and Idle use Claude.
 - **Activity** (`scanActivity` / `readNew`): incrementally tails every recent
   `*.jsonl` under `~/.claude/projects`, tracking file position per file. Dedupes
   streamed assistant messages by message id, keeping the fullest `output_tokens`
@@ -140,7 +146,7 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   (taskmgr, media keys, volume 0-100/up/down/mute) each gated on an `X-Panel: 1`
   header so other browser sites can't trigger them; volume/media inputs are
   strictly validated server-side. `/relogin` runs a fixed `claude auth login`
-  command with no phone-supplied input. ctx-helper reads app name only, never titles.
+  command with no phone-supplied input. The helper never sends window titles or process paths.
   `/answer` only accepts labels Claude itself offered (no free text from the phone);
   `/decide` only accepts the index of an option the hook offered. The phone can only ever answer a request that a laptop hook raised.
 - **index.html stays one self-contained file** served verbatim; demo mode
@@ -150,5 +156,5 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
 
 ## Configuration
 
-Env vars: `PORT` (8080), `POLL_MS` (120000), `CLAUDE_DIR` (`~/.claude`),
+Env vars: `PORT` (8080), `POLL_MS` (120000), `CODEX_EXE` (`codex.exe`), `CLAUDE_DIR` (`~/.claude`),
 `USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file).

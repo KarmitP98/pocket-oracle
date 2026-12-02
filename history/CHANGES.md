@@ -1,0 +1,8 @@
+# Pocket Oracle changes
+
+## 2026-12-02
+
+- Add `codex-usage.js` for Codex App Server quota reads, and add separate Codex polling, cache, and pace estimates in `server.js`.
+- Add desktop and tagged Windows Terminal detection in `ctx-helper.ps1`. Add `open-agent-tab.ps1` to launch dedicated Claude and Codex tabs.
+- Switch Dev usage in `index.html` when focus changes. Keep Media and Idle on Claude. Add Codex demo and quota details.
+- Update `README.md` and `CLAUDE.md` with setup and architecture. Record the current layout in [STRUCTURE.md](STRUCTURE.md).
