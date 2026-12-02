@@ -5,7 +5,7 @@ The phone sits in portrait, plugged in over USB, and shows what matters right no
 
 | Screen | When it appears | What it shows |
 |---|---|---|
-| **Dev** (default) | any normal app in front | Claude Code **5-hour** and **weekly** usage as rings, time until reset, a pace projection, git branch of your latest project, laptop battery / CPU / memory |
+| **Dev** (default) | any normal app in front | Claude Code, Codex, or Antigravity usage, reset times, pace, and laptop vitals. Tap the provider pill to pin a provider. |
 | **Media** | a music app, or a browser that is playing something (YouTube...) | track, artist, progress, **play / pause / next / previous**, **volume slider + mute**, usage numbers |
 | **Idle** | 2 minutes without input, or the screen is locked | a big clock and the two usage rings |
 
@@ -18,13 +18,14 @@ tap CPU or Memory to open Task Manager on the laptop. When the token has expired
   <img src="docs/idle.png" width="30%" alt="Idle screen: big clock and usage rings">
 </p>
 
-Try the UI without any setup: open `index.html?demo=1&mode=dev` (or `media` / `idle`) in a browser. It uses fake sample data.
+Preview with `index.html?demo=1&mode=dev` in a browser. Add `&provider=codex` or `&provider=antigravity` to try each provider with sample data.
 
 > **Heads up**
-> - Usage comes from an **undocumented** Anthropic endpoint (`/api/oauth/usage`). It can change or disappear, and it
+> - Claude usage comes from an **undocumented** Anthropic endpoint (`/api/oauth/usage`). It can change or disappear, and it
 >   rate-limits (HTTP 429); the panel backs off and shows the last reading as "stale".
+> - Antigravity usage uses **documented interfaces only**: `server.js` polls `agy usage --json` (Antigravity CLI v1.5.22+, zero tokens consumed) every `POLL_MS`, supplemented by local `transcript.jsonl` scanning and optional `statusLine` + global `hooks.json` for instant updates and project/git tracking across Antigravity App, CLI, and IDE. Last readings persist in `.last-agy-usage.json`.
 > - Windows only (foreground app, idle time, media session, volume and battery use Windows APIs).
-> - Not affiliated with Anthropic.
+> - Not affiliated with Anthropic or Google.
 
 ## Requirements
 
@@ -38,25 +39,45 @@ Try the UI without any setup: open `index.html?demo=1&mode=dev` (or `media` / `i
 2. Plug the phone into the laptop and accept the "Allow USB debugging" prompt. `adb devices` should list it as `device`.
 3. Clone this repo.
 4. Test the server on its own: `node server.js`, then open <http://localhost:8080> on the laptop.
-5. Run `powershell -ExecutionPolicy Bypass -File start.ps1`. It starts the server, forwards the port over USB,
+5. Optional, enable Antigravity hooks (live `agy` quota + App/CLI/IDE project/git sync): run `node install-agy-hooks.js` (remove later with `node install-agy-hooks.js --uninstall`).
+6. Run `powershell -ExecutionPolicy Bypass -File start.ps1`. It starts the server, forwards the port over USB,
    locks the phone to portrait and opens the page in Chrome on the phone. Tap the screen once for fullscreen.
-6. Optional, run at login: put a shortcut to `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<path>\start.ps1"` in `shell:startup`.
+7. Optional, run at login: put a shortcut to `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<path>\start.ps1"` in `shell:startup`.
 
 `start.ps1` starts the server first, so the panel works on the laptop even if `adb` is missing or hangs. It re-applies the
 USB port forward every 10 seconds and redoes the phone setup whenever the phone reconnects.
 
+## Codex usage
+
+Install a Windows Codex CLI with `codex.exe` on PATH, or set `CODEX_EXE` to the full executable path before starting the panel. Run `codex login` and sign in with ChatGPT. The panel uses that sign-in through the local Codex App Server.
+
+Dev shows Codex when its desktop window or a tagged Codex terminal tab has focus. Claude and Antigravity also follow focus. Tap the provider pill to override automatic selection. Media and Idle show Claude Code usage.
+
+For terminal sessions, run the launcher from the project you want to open. Use the full script path when running it outside the panel repo.
+
+```powershell
+.\open-agent-tab.ps1 codex
+.\open-agent-tab.ps1 claude
+.\open-agent-tab.ps1 antigravity
+```
+
+Windows Terminal needs `showTerminalTitleInTitlebar` enabled. It is on by default. The launcher creates a dedicated tab with a fixed title so switching tabs switches the Dev provider.
+
 ## How it works
 
 ```
-phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  <-- every 60 s -->  api.anthropic.com
+phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  -->  api.anthropic.com
                                                |
+                                               +-- Codex App Server over local stdio
+                                               +-- Antigravity CLI and local hooks
                                                +-- ctx-helper.ps1  foreground app, idle time, now playing, volume
                                                +-- git, battery, CPU, memory, transcript token stats (local files)
 ```
 
-- `server.js` - zero-dependency Node server. Polls usage every 60 s, caches the last good reading on disk, serves the page and a small JSON API.
+- `server.js` - zero-dependency Node server. Polls usage every 120 s by default, caches the last Claude and Antigravity readings on disk, serves the page and a small JSON API.
+- `codex-usage.js` - reads and normalizes Codex rate limits. Keeps the last successful Codex reading in memory through the panel server.
 - `index.html` - the whole UI (portrait only, plain HTML / CSS / JS).
-- `ctx-helper.ps1` - persistent PowerShell helper. Reads the **app name only** (never window titles), idle seconds, the Windows media session and the master volume. Applies volume commands.
+- `ctx-helper.ps1` - persistent PowerShell helper. Reads foreground app, idle time, media, and volume. It checks Windows Terminal titles locally against fixed tags and sends the provider ID.
 - `mediakey.ps1` - presses play / pause / next / previous.
 - `start.ps1` - launcher and phone-link keeper.
 - `docs/` - screenshots used in this README (rendered from demo mode).
@@ -69,7 +90,7 @@ phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  <-- every
 
 ## Configuration
 
-Environment variables: `PORT` (8080), `POLL_MS` (60000), `CLAUDE_DIR` (`~/.claude`), `USAGE_API_URL` (to test against a stub), `CLAUDE_CODE_OAUTH_TOKEN` (overrides the credentials file).
+Environment variables: `PORT` (8080), `POLL_MS` (120000), `CODEX_EXE` (defaults to `codex.exe`), `CLAUDE_DIR` (`~/.claude`), `AGY_BIN` (`agy`), `GEMINI_DIR` (`~/.gemini`), `USAGE_API_URL` (to test against a stub), `CLAUDE_CODE_OAUTH_TOKEN` (overrides the credentials file).
 
 ## License
 
