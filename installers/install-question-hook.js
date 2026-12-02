@@ -1,7 +1,7 @@
 // Installs (or removes) the global Claude Code hooks that mirror AskUserQuestion cards and permission
 // requests to the phone panel.
-//   node install-question-hook.js              add/refresh PreToolUse + PostToolUse + PermissionRequest hooks in ~/.claude/settings.json
-//   node install-question-hook.js --uninstall  remove them
+//   node installers/install-question-hook.js              add/refresh PreToolUse + PostToolUse + PermissionRequest hooks in ~/.claude/settings.json
+//   node installers/install-question-hook.js --uninstall  remove them
 // Additive + idempotent: only entries whose command mentions question-hook.js are touched (including the
 // throwaway proto-question-hook.js); everything else in settings.json is preserved. Backs up the file first.
 const fs = require('fs');
@@ -10,7 +10,7 @@ const path = require('path');
 
 const CLAUDE_DIR = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
 const SETTINGS = path.join(CLAUDE_DIR, 'settings.json');
-const HOOK = path.join(__dirname, 'question-hook.js').replace(/\\/g, '/');
+const HOOK = path.join(__dirname, '..', 'hooks', 'question-hook.js').replace(/\\/g, '/');
 const MATCHER = 'AskUserQuestion';
 const mine = (cmd) => /question-hook\.js/.test(String(cmd || ''));
 const uninstall = process.argv.includes('--uninstall');

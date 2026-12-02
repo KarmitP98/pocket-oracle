@@ -1,0 +1,26 @@
+/* Toast and the usage details popup. */
+.toast{position:fixed;left:50%;bottom:6vmin;transform:translateX(-50%);background:#1d1d25;border:1px solid #34343f;border-radius:5vmin;
+       padding:2vmin 5vmin;font-size:4vmin;opacity:0;pointer-events:none;transition:opacity .3s;z-index:20;white-space:nowrap}
+.toast.on{opacity:1}
+/* details popup (tap a usage card) */
+.modal{position:fixed;inset:0;background:radial-gradient(130% 80% at 20% 0%,#16161f 0%,#08080b 55%,#000 100%);display:none;z-index:10}
+.modal.on{display:block;animation:pop .22s ease-out}
+.panel{height:100%;display:flex;flex-direction:column;padding:4vmin}
+.ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:3vmin;padding-bottom:2.4vmin;
+    border-bottom:1px solid transparent;border-image:linear-gradient(90deg,#ff5c8a,#5b7cff,transparent) 1}
+.ph .t{font-size:6.4vmin;font-weight:800;background:linear-gradient(90deg,#ffa273,#6fd0ff);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.ph button{font:inherit;font-size:4.6vmin;color:#ece9df;border:1px solid #34343f;border-radius:5vmin;padding:1.2vmin 5vmin;background:linear-gradient(180deg,#26262e,#16161b)}
+.pb{flex:1;overflow:auto;display:flex;flex-direction:column;gap:3vmin;min-height:0}
+.sec{min-width:0;border:1px solid #20202a;border-radius:4vmin;padding:3vmin 4vmin;background:linear-gradient(135deg,rgba(255,255,255,.05),rgba(255,255,255,.01) 60%)}
+.sec h3{font-size:3.6vmin;letter-spacing:.4vmin;text-transform:uppercase;color:#b3b0a4;margin-bottom:2.4vmin}
+.m{display:grid;grid-template-columns:20vmin 1fr 14vmin;align-items:center;gap:2.4vmin;font-size:4.4vmin;margin-bottom:2.4vmin}
+.m .mt{height:3.6vmin;background:#181818;border-radius:2vmin;overflow:hidden}
+.m .mf{height:100%;background:linear-gradient(90deg,var(--c,#4fb3ff),#fff 260%);border-radius:2vmin;box-shadow:0 0 1.6vmin var(--c,#4fb3ff)}
+.m .v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.m .l{color:#b3b0a4}
+.tbl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:4vmin;row-gap:1.2vmin;font-size:4vmin;font-variant-numeric:tabular-nums}
+.tbl .h{color:#8c897e;font-size:3.4vmin;text-align:right}
+.tbl .n{color:#b3b0a4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tbl .r{text-align:right}
+.tbl .g{grid-column:1/-1;color:#8c897e;font-size:3.3vmin;letter-spacing:.3vmin;text-transform:uppercase;margin-top:1.4vmin}
+.note{font-size:4vmin;color:#8c897e}
+.small{font-size:3.5vmin;color:#8c897e;margin-top:2vmin;line-height:1.45}

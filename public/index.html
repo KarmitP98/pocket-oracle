@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pocket Oracle</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/header.css">
+<link rel="stylesheet" href="css/usage.css">
+<link rel="stylesheet" href="css/tiles.css">
+<link rel="stylesheet" href="css/media.css">
+<link rel="stylesheet" href="css/idle.css">
+<link rel="stylesheet" href="css/details.css">
+<link rel="stylesheet" href="css/skills.css">
+<link rel="stylesheet" href="css/ask.css">
+</head><body>
+<div class="rot">Rotate the phone to portrait</div>
+<div class="wrap" id="g">
+
+  <!-- DEV: header, 1x3 usage rows (Antigravity, Codex, Claude) -->
+  <div class="view" id="vDev">
+    <div class="card hdr" id="tK">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <div class="hdrmid">
+        <div class="clock" id="clk">--:--</div>
+        <div class="hr">
+          <div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div>
+          <div class="date" id="dt"></div>
+          <div class="conn" id="conn" role="status"><span class="dot" id="dot"></span><span id="upd">loading…</span></div>
+        </div>
+      </div>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
+    </div>
+    <div class="ugrid">
+      <div class="card urow tap" data-prov="antigravity">
+        <div class="uhd"><b>Antigravity<i class="chev">&rsaquo;</i></b><span class="ust" id="st_antigravity">&nbsp;</span><button class="skpill" id="skp_antigravity" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="upair">
+          <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_antigravity5">--</span><span class="sub" id="s_antigravity5">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity5"></div><div class="fill" id="f_antigravity5"></div></div></div>
+          <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_antigravity7">--</span><span class="sub" id="s_antigravity7">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity7"></div><div class="fill" id="f_antigravity7"></div></div></div>
+        </div>
+      </div>
+      <div class="card urow tap" data-prov="codex">
+        <div class="uhd"><b>Codex<i class="chev">&rsaquo;</i></b><span class="ust" id="st_codex">&nbsp;</span><button class="skpill" id="skp_codex" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="upair">
+          <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_codex5">--</span><span class="sub" id="s_codex5">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex5"></div><div class="fill" id="f_codex5"></div></div></div>
+          <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_codex7">--</span><span class="sub" id="s_codex7">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex7"></div><div class="fill" id="f_codex7"></div></div></div>
+        </div>
+      </div>
+      <div class="card urow tap" data-prov="claude">
+        <div class="uhd"><b>Claude<i class="chev">&rsaquo;</i></b><span class="ust" id="st_claude">&nbsp;</span><button class="skpill" id="skp_claude" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="upair">
+          <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_claude5">--</span><span class="sub" id="s_claude5">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude5"></div><div class="fill" id="f_claude5"></div></div></div>
+          <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_claude7">--</span><span class="sub" id="s_claude7">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude7"></div><div class="fill" id="f_claude7"></div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEDIA -->
+  <div class="view" id="vMedia">
+    <div class="card hdr">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <div class="hdrmid">
+        <div class="clock" id="mClk">--:--</div>
+        <div class="hr"><div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div><div class="date" id="mDate"></div></div>
+      </div>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
+    </div>
+    <div class="card row u5 nowp paused" id="mRow">
+      <div class="top"><span class="label" id="mState">Now playing</span><span class="eta" id="mDur" style="color:#8c897e;font-weight:500"></span></div>
+      <div><div class="mtitle" id="mTitle">Nothing playing</div><div class="msub" id="mSub">&nbsp;</div></div>
+      <div class="num" id="mElap">0:00</div>
+      <div>
+        <div class="seek" id="mSeek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuenow="0"><div class="track"><div class="fill" id="mFill"></div></div><div class="sknob"></div></div>
+        <div class="bot" style="margin-top:1.4vmin"><div class="vb sb" id="sBack" aria-label="Back 10 seconds">-10</div><span id="mLeft"></span><div class="vb sb" id="sFwd" aria-label="Forward 10 seconds">+10</div></div>
+      </div>
+    </div>
+    <div class="ctrl u5">
+      <div class="card cb" id="cPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></div>
+      <div class="card cb main" id="cPlay" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></div>
+      <div class="card cb" id="cNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm9-12v12h2V6h-2z"/></svg></div>
+    </div>
+    <div class="card vol u5" id="volCard">
+      <div class="vtop"><span class="label">Volume</span><span class="vnum" id="vNum">--</span></div>
+      <div class="vrow">
+        <div class="vb" id="vMute" role="button" tabindex="0" aria-label="Mute or unmute"><svg viewBox="0 0 24 24" id="vIcon"></svg></div>
+        <div class="vb" id="vDown" role="button" tabindex="0" aria-label="Volume down">&minus;</div>
+        <div class="vslider" id="vSlider" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="vfill"></div><div class="vknob"></div></div>
+        <div class="vb" id="vUp" role="button" tabindex="0" aria-label="Volume up">+</div>
+      </div>
+    </div>
+    <div class="tiles two">
+      <div class="card t u5 tap det"><div class="hd"><b>5-hour</b></div><div class="num sp5">--</div></div>
+      <div class="card t u7 tap det"><div class="hd"><b>Weekly</b></div><div class="num sp7">--</div></div>
+    </div>
+  </div>
+
+  <!-- IDLE -->
+  <div class="view" id="vIdle">
+    <div class="idlenav">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
+    </div>
+    <div class="icenter"><div class="bigclock" id="iClk">--:--</div><div class="idate" id="iDate"></div></div>
+    <div class="tiles">
+      <div class="card t lap"><div class="hd"><b>Battery</b></div><div class="num" id="nB">--</div><div class="sub" id="bNote">&nbsp;</div></div>
+      <div class="card t cpu tap" id="tC" aria-label="CPU. Open Task Manager on the laptop"><div class="hd"><b>CPU</b><i>↗</i></div><div class="num" id="nC">--</div><div class="sub" id="cNote">&nbsp;</div></div>
+      <div class="card t mem tap" id="tM" aria-label="Memory. Open Task Manager on the laptop"><div class="hd"><b>Memory</b><i>↗</i></div><div class="num" id="nM">--</div><div class="sub" id="mNote">&nbsp;</div></div>
+    </div>
+  </div>
+
+  <!-- SKILLS -->
+  <div class="view" id="vSkills">
+    <div class="card hdr">
+      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
+      <div class="hdrmid">
+        <div class="clock" style="font-size:8.5vmin">Skills</div>
+        <div class="hr"><div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div><div class="date" id="skEnv">&nbsp;</div></div>
+      </div>
+      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
+    </div>
+    <div id="skList" class="skilllist"></div>
+    <div class="skactions" id="skActions" hidden>
+      <button class="skillbtn" id="skA_commit" type="button">
+        <span class="sklabel">Commit</span>
+        <span class="skdesc">Clean local commits &mdash; nothing is pushed</span>
+      </button>
+      <button class="skillbtn" id="skA_push" type="button">
+        <span class="sklabel">Commit and Push</span>
+        <span class="skdesc">Commit, then push the branch to the remote</span>
+      </button>
+      <button class="skillbtn" id="skA_pr" type="button">
+        <span class="sklabel">Commit, Push, and PR</span>
+        <span class="skdesc">Push and open a pull request for review</span>
+      </button>
+      <button class="skillbtn" id="skA_merge" type="button">
+        <span class="sklabel">Commit, Push, PR, and Merge</span>
+        <span class="skdesc">Open the PR, then merge it in one go</span>
+      </button>
+      <button class="skback" id="skBack" type="button">&lsaquo; Back</button>
+    </div>
+  </div>
+
+  <!-- COMMIT -->
+  <div class="view" id="vCommit">
+    <div class="card hdr tap cyc">
+      <div class="clock" style="font-size:9vmin">Easy Commit</div>
+      <div class="hr"><div class="date" id="cmAction">&nbsp;</div></div>
+    </div>
+    <div class="card row u5" style="gap:1.6vmin">
+      <div class="top"><span class="label" id="cmPhase">Running</span><span class="eta" id="cmSpin" aria-hidden="true">&#9679;</span></div>
+      <div id="cmStep" style="font-size:6.5vmin;font-weight:700;line-height:1.2">Starting&hellip;</div>
+      <div id="cmSum" style="font-size:3.8vmin;color:#8c897e;margin-top:.6vmin;line-height:1.35"></div>
+    </div>
+    <button class="skillbtn" id="cmClose" type="button" style="display:none">
+      <span class="sklabel">Close</span>
+      <span class="skdesc">Close the commit terminal &amp; return to Skills</span>
+    </button>
+  </div>
+
+  <!-- QUESTION: takes over whenever Claude on the laptop asks a multiple-choice question -->
+  <div class="view" id="vQuestion">
+    <div class="card hdr">
+      <div class="clock" style="font-size:9vmin" id="qTitle">Claude asks</div>
+      <div class="hr"><div class="date" id="qPos">&nbsp;</div></div>
+    </div>
+    <div class="qbody" id="qBody"></div>
+    <button class="qsend" id="qSend" type="button" style="display:none" disabled>Send answer</button>
+  </div>
+
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="mDet"><div class="panel">
+  <div class="ph"><span class="t" id="detTitle">Details</span><button class="x">Close</button></div>
+  <div class="pb">
+    <div class="sec"><h3 id="detModH">Weekly by model</h3><div id="detModels"></div></div>
+    <div class="sec" id="detActivity"><h3>Activity</h3><div id="detAct"></div></div>
+  </div></div></div>
+<script src="js/demo.js"></script>
+<script src="js/constants.js"></script>
+<script src="js/util.js"></script>
+<script src="js/rings.js"></script>
+<script src="js/laptop.js"></script>
+<script src="js/context.js"></script>
+<script src="js/mode.js"></script>
+<script src="js/provider.js"></script>
+<script src="js/chime.js"></script>
+<script src="js/ask.js"></script>
+<script src="js/commit.js"></script>
+<script src="js/skills.js"></script>
+<script src="js/media.js"></script>
+<script src="js/volume.js"></script>
+<script src="js/usage.js"></script>
+<script src="js/clock.js"></script>
+<script src="js/details.js"></script>
+<script src="js/a11y.js"></script>
+<script src="js/main.js"></script>
+</body></html>

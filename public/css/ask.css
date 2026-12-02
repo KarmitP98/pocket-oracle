@@ -1,0 +1,23 @@
+/* Claude question / permission takeover screen. */
+/* QUESTION: a Claude multiple-choice card from the laptop, answered here */
+#vQuestion{grid-template-rows:auto 1fr auto}
+.qbody{display:flex;flex-direction:column;gap:3vmin;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
+.qbox{display:flex;flex-direction:column;gap:1.8vmin}
+.qchip{font-size:3.2vmin;letter-spacing:.1em;text-transform:uppercase;color:#6fd0ff;font-weight:700;padding:0 1vmin}
+.qtext{font-size:5.6vmin;font-weight:700;line-height:1.25;color:#f2efe4;padding:0 1vmin}
+.qopt{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:.8vmin;text-align:left;border-radius:4vmin;border:1px solid #20202a;
+      font:inherit;color:#f2efe4;padding:3.6vmin 4.5vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
+      background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+.qopt .sklabel{font-size:5vmin}
+.qopt:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%)}
+.qopt.sel{border-color:#6fd0ff;background:linear-gradient(135deg,rgba(111,208,255,.24),rgba(111,208,255,.06) 60%)}
+.qsend{width:100%;border-radius:4vmin;border:1px solid #2d6d94;background:linear-gradient(135deg,#1c4a66,#143349);font:inherit;font-size:5vmin;font-weight:700;color:#f2efe4;
+       padding:3.4vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.qsend:disabled{opacity:.35;cursor:default}
+.qcode{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:3.5vmin;line-height:1.4;color:#d9d5c6;background:rgba(255,255,255,.05);border:1px solid #20202a;
+       border-radius:3vmin;padding:3vmin;margin:0 0 .6vmin;white-space:pre-wrap;word-break:break-all;max-height:38vh;overflow-y:auto}
+.qopt.allow{border-color:#2fbf71;background:#1f9d57;color:#fff}
+.qopt.deny{border-color:#e5484d;background:#c4343a;color:#fff}
+.qopt.allow .sklabel,.qopt.deny .sklabel{color:#fff;font-weight:700}
+.qopt.allow:active{background:#17804a}
+.qopt.deny:active{background:#a32a2f}

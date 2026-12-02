@@ -71,11 +71,22 @@ function Get-Media {
     if (-not $s) { return $null }
     $p = Await ($s.TryGetMediaPropertiesAsync()) $propType
     $tl = $s.GetTimelineProperties()
-    $status = [string]$s.GetPlaybackInfo().PlaybackStatus
+    $pb = $s.GetPlaybackInfo()
+    $status = [string]$pb.PlaybackStatus
+    $rate = if ($null -ne $pb.PlaybackRate -and $pb.PlaybackRate -gt 0) { [double]$pb.PlaybackRate } else { 1.0 }
+    $end = ($tl.EndTime - $tl.StartTime).TotalSeconds
+    # Sources (Chrome/YouTube) only refresh Position on seek/state change; Position is the value at
+    # LastUpdatedTime, so project it forward to now while playing.
+    $pos = ($tl.Position - $tl.StartTime).TotalSeconds
+    if ($status -eq 'Playing' -and $tl.LastUpdatedTime.Year -gt 1970) {
+      $el = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
+      if ($el -gt 0) { $pos += $el * $rate }
+    }
+    if ($pos -lt 0) { $pos = 0 }
+    if ($end -gt 0 -and $pos -gt $end) { $pos = $end }
     return @{
       title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle; status = $status
-      pos = [math]::Round(($tl.Position - $tl.StartTime).TotalSeconds)
-      end = [math]::Round(($tl.EndTime - $tl.StartTime).TotalSeconds)
+      pos = [math]::Round($pos, 2); end = [math]::Round($end); rate = [math]::Round($rate, 3)
     }
   } catch { return $null }
 }
@@ -92,6 +103,19 @@ function Apply-Cmd($c) {
       'up'   { [Audio]::Set([Audio]::Get() + 5); [Audio]::Mute($false) }
       'down' { [Audio]::Set([Audio]::Get() - 5) }
       'mute' { [Audio]::Mute(-not [Audio]::Muted()) }
+      'seek' {
+        # seek <seconds>: absolute position in the current media session, clamped to its length
+        $s = $mgr.GetCurrentSession()
+        if ($s) {
+          $tl = $s.GetTimelineProperties()
+          $t = [double]$c.pos
+          $e = ($tl.EndTime - $tl.StartTime).TotalSeconds
+          if ($e -gt 0 -and $t -gt $e) { $t = $e }
+          if ($t -lt 0) { $t = 0 }
+          $ticks = [long][math]::Round(($tl.StartTime.TotalSeconds + $t) * 10000000)
+          [void](Await ($s.TryChangePlaybackPositionAsync($ticks)) ([bool]))
+        }
+      }
     }
   } catch {}
 }

@@ -6,8 +6,10 @@
 > reference of everything below lives in [`design-showcase.html`](design-showcase.html)
 > — open it in a browser to see the real tokens rendered.
 
-The entire UI is **one self-contained file**: [`index.html`](index.html). No framework,
-no build, no npm, ES5-style JS. This guide exists so that stays coherent as it grows.
+The UI lives in [`public/`](public/): markup in `public/index.html`, styles in `public/css/`
+(one file per screen or concern), behavior in `public/js/` (one file per concern, plain
+`<script src>` loaded in order, `main.js` last). No framework, no build, no npm, ES5-style JS.
+This guide exists so that stays coherent as it grows.
 
 ---
 
@@ -29,14 +31,17 @@ These come from the project and override any design preference.
 
 1. **Zero npm dependencies.** No fonts, icons, CSS or JS from a CDN or package.
    Inline SVG only for icons. System fonts only.
-2. **One file.** All CSS and JS stay inside `index.html`, served verbatim. Do not
-   split into `.css`/`.js` files or add `<link>`/`<script src>`.
+2. **Static files, no build.** CSS lives in `public/css/*.css`, JS in `public/js/*.js`,
+   linked from `public/index.html` with plain `<link>` / `<script src>` (no ES modules,
+   so `file://` demo keeps working). Link order is the cascade order; keep it. JS files
+   only declare functions and state; DOM wiring and start-up run from `main.js`, loaded
+   last. Nothing is fetched from outside `public/`.
 3. **Portrait only.** Landscape shows the rotate-me overlay. Never design a
    landscape layout.
 4. **`vmin` is the unit.** In portrait `1vmin` = 1% of screen width. Use it for
    every size — padding, font-size, gaps, radii, strokes. Pixels are allowed ONLY
    for hairline borders (`1px`) and `99px` pill radii.
-5. **Demo mode must keep working.** `index.html?demo=1` renders with fake data and
+5. **Demo mode must keep working.** `public/index.html?demo=1` renders with fake data and
    no server. Never make the UI hard-depend on a live fetch to render.
 6. **Respect `prefers-reduced-motion`.** All animation/transition is killed under
    it (global rule already exists). Do not add motion that bypasses that.
@@ -203,6 +208,16 @@ add `.pinned` (`border-color:#6fd0ff;color:#6fd0ff`) using the existing focus/as
 accent token. Uses `-webkit-tap-highlight-color:transparent` and reverses the
 button chrome gradient on `:active`.
 
+### 6.8 Seek bar — `.seek` + `.sknob` + `.vb.sb`
+The Media progress bar is interactive. `.seek` wraps the existing `.track`/`.fill` (§6.3),
+adds the white `.sknob` (same look as the volume `.vknob`), and extends the touch area with
+`2.4vmin` of vertical padding (cancelled by a negative margin so layout is unchanged). It is
+`touch-action:none` and uses pointer events: drag or tap to scrub, the laptop is told once on
+release (`POST /seek`). `.seek.drag` kills the fill's width transition so the bar follows the
+finger. Two `.vb.sb` round buttons (`-10` / `+10`, `11vmin`) flank the "time left" caption.
+`role="slider"` + `aria-value*` on `.seek`, `aria-label` on the buttons. Hidden/disabled
+(`.empty` / `.nopos`) when the source reports no length or no position.
+
 ---
 
 ## 7. Motion
@@ -245,5 +260,5 @@ Copy this into your reasoning and satisfy every line:
 - [ ] Portrait layout only; works in `?demo=1`.
 - [ ] Any motion degrades under `prefers-reduced-motion`.
 - [ ] Icon controls have `aria-label`; focus outline intact.
-- [ ] Everything still inside the single `index.html` file.
+- [ ] New CSS/JS sits in the matching `public/css` / `public/js` file (or a new one linked in `index.html`); no build step, no external asset.
 - [ ] Updated this guide **and** `design-showcase.html` if a token/pattern changed.

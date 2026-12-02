@@ -1,0 +1,14 @@
+/* Laptop vitals tiles. */
+/* laptop tiles */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:2.4vmin}
+.t{padding:2.4vmin 2.8vmin;display:flex;flex-direction:column;gap:1.6vmin;min-width:0}
+.t .hd{display:flex;justify-content:space-between;align-items:baseline;white-space:nowrap}
+.t .hd b{font-size:3.6vmin;letter-spacing:.3vmin;text-transform:uppercase;font-weight:700;color:#b3b0a4}
+.t .hd i{font-style:normal;color:#8c897e;font-size:3.6vmin}
+.t .num{font-size:13vmin}
+.t.mini{align-items:center}
+.t.mini .hd{align-self:stretch}
+.t.mini .ringHost{width:25vmin}
+.t.mini .rn .num{font-size:8.2vmin}
+.t .sub{font-size:3.6vmin;color:#8c897e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:4.4vmin}
+.tiles.two{grid-template-columns:1fr 1fr}
