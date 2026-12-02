@@ -87,9 +87,13 @@
   /* usage grid (Dev: 1 column x 3 rows, each row has 5h + Weekly linear bars) */
   .ugrid{display:grid;grid-template-columns:1fr;grid-template-rows:repeat(3,1fr);gap:2vmin;min-height:0}
   .urow{padding:2.2vmin 3.5vmin;display:flex;flex-direction:column;justify-content:space-between;gap:1.2vmin;min-width:0;min-height:0}
-  .uhd{display:flex;justify-content:space-between;align-items:baseline;gap:2vmin;white-space:nowrap}
-  .uhd b{font-size:3.6vmin;letter-spacing:.35vmin;text-transform:uppercase;font-weight:700;color:#b3b0a4}
-  .uhd .ust{font-size:3.2vmin;color:#8c897e;overflow:hidden;text-overflow:ellipsis}
+  .uhd{display:flex;align-items:center;gap:1.4vmin;white-space:nowrap}
+  .uhd b{font-size:3.6vmin;letter-spacing:.35vmin;text-transform:uppercase;font-weight:700;color:#b3b0a4;flex-shrink:0}
+  .uhd .ust{flex:1;min-width:0;text-align:right;font-size:3.2vmin;color:#8c897e;overflow:hidden;text-overflow:ellipsis}
+  .skpill{flex-shrink:0;border:1px solid #34343f;border-radius:99px;padding:.5vmin 1.8vmin;background:linear-gradient(180deg,#26262e,#16161b);
+          font:inherit;font-size:3.2vmin;font-weight:700;color:#6fd0ff;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+  .skpill:active{background:linear-gradient(180deg,#16161b,#26262e)}
+  .skpill[hidden]{display:none}
   .uhd .ust.warn{color:#f5b942;font-weight:700}
   .uhd .ust.bad{color:#ff6b6b;font-weight:700}
   .upair{display:flex;flex-direction:column;justify-content:space-evenly;gap:1.4vmin;flex:1;min-height:0}
@@ -270,21 +274,21 @@
     </div>
     <div class="ugrid">
       <div class="card urow tap" data-prov="antigravity">
-        <div class="uhd"><b>Antigravity<i class="chev">&rsaquo;</i></b><span class="ust" id="st_antigravity">&nbsp;</span></div>
+        <div class="uhd"><b>Antigravity<i class="chev">&rsaquo;</i></b><span class="ust" id="st_antigravity">&nbsp;</span><button class="skpill" id="skp_antigravity" type="button" hidden>Easy Commit &rsaquo;</button></div>
         <div class="upair">
           <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_antigravity5">--</span><span class="sub" id="s_antigravity5">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity5"></div><div class="fill" id="f_antigravity5"></div></div></div>
           <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_antigravity7">--</span><span class="sub" id="s_antigravity7">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity7"></div><div class="fill" id="f_antigravity7"></div></div></div>
         </div>
       </div>
       <div class="card urow tap" data-prov="codex">
-        <div class="uhd"><b>Codex<i class="chev">&rsaquo;</i></b><span class="ust" id="st_codex">&nbsp;</span></div>
+        <div class="uhd"><b>Codex<i class="chev">&rsaquo;</i></b><span class="ust" id="st_codex">&nbsp;</span><button class="skpill" id="skp_codex" type="button" hidden>Easy Commit &rsaquo;</button></div>
         <div class="upair">
           <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_codex5">--</span><span class="sub" id="s_codex5">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex5"></div><div class="fill" id="f_codex5"></div></div></div>
           <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_codex7">--</span><span class="sub" id="s_codex7">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex7"></div><div class="fill" id="f_codex7"></div></div></div>
         </div>
       </div>
       <div class="card urow tap" data-prov="claude">
-        <div class="uhd"><b>Claude<i class="chev">&rsaquo;</i></b><span class="ust" id="st_claude">&nbsp;</span></div>
+        <div class="uhd"><b>Claude<i class="chev">&rsaquo;</i></b><span class="ust" id="st_claude">&nbsp;</span><button class="skpill" id="skp_claude" type="button" hidden>Easy Commit &rsaquo;</button></div>
         <div class="upair">
           <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_claude5">--</span><span class="sub" id="s_claude5">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude5"></div><div class="fill" id="f_claude5"></div></div></div>
           <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_claude7">--</span><span class="sub" id="s_claude7">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude7"></div><div class="fill" id="f_claude7"></div></div></div>
@@ -763,9 +767,15 @@ function closeCommit(){
     .then(function(){toast('Commit terminal closed')}).catch(function(){toast('Could not close')});
   goSkills();
 }
-function goSkills(){ // land on the Skills screen after a commit
-  try{localStorage.setItem('panelMode','skills')}catch(e){}
+function goSkills(){ // land on Dev (if opened from Dev) or Skills after a commit
   if(ctx)ctx.commit=null;
+  if(quickSkillReturn){
+    quickSkillReturn=false;
+    pending=null;lastAutoCand=candidate(ctx);
+    setMode('dev');syncPinUI();render();tick();
+    return;
+  }
+  try{localStorage.setItem('panelMode','skills')}catch(e){}
   decideMode();render();tick();
 }
 var MODES=['dev','media','idle','skills'], lastAutoCand=null;
@@ -1081,10 +1091,26 @@ function relogin(){
     .catch(function(){toast('Laptop unreachable')});
 }
 
-/* ---- Skills view (pin-only): list skills, drill into Easy Commit, run an action on the laptop ---- */
-function skShowList(){$('skActions').setAttribute('hidden','');$('skList').style.display=''}
-function openSkill(){$('skList').style.display='none';$('skActions').removeAttribute('hidden')}
+/* ---- Skills view: list skills, drill into Easy Commit, run an action on the laptop ---- */
+var quickSkillReturn=false;
+function skShowList(){$('skActions').setAttribute('hidden','');$('skList').style.display='';$('skBack').innerHTML='&lsaquo; Back'}
+function openSkill(fromDev){
+  quickSkillReturn=!!fromDev;
+  $('skList').style.display='none';
+  $('skActions').removeAttribute('hidden');
+  $('skBack').innerHTML=quickSkillReturn?'&lsaquo; Back to Dev':'&lsaquo; Back';
+}
+function renderDevSkills(d){
+  var bp=(d&&d.byProvider)||{};
+  PROVIDER_LIST.forEach(function(p){
+    var b=$('skp_'+p);if(!b)return;
+    var list=bp[p]||(p==='claude'?d&&d.skills:null)||[];
+    var has=list.some(function(s){return s&&s.installed&&s.name==='easy-commit'});
+    if(has)b.removeAttribute('hidden');else b.setAttribute('hidden','');
+  });
+}
 function renderSkills(d){
+  renderDevSkills(d);
   var list=$('skList'),n=0;
   $('skEnv').textContent=(d&&d.env==='claude-code')?'Claude Code':'No AI agent detected';
   list.innerHTML='';
@@ -1093,18 +1119,32 @@ function renderSkills(d){
     var c=document.createElement('div');
     c.className='card skillcard';c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Easy Commit');
     c.innerHTML='<span class="sklabel">Easy Commit</span><span class="skdesc">One tap: tidy, logical commits</span>';
-    c.onclick=function(e){e.stopPropagation();openSkill()};
+    c.onclick=function(e){e.stopPropagation();openSkill(false)};
     list.appendChild(c);n++;
   });
   if(!n)list.innerHTML='<div class="skillnone">no skills installed</div>';
-  skShowList();
+  if(!quickSkillReturn)skShowList();
 }
 function loadSkills(){
-  skShowList();
-  if(DEMO){renderSkills({env:'claude-code',skills:[{name:'easy-commit',installed:true}]});return}
+  if(!quickSkillReturn)skShowList();
+  if(DEMO){
+    var demoSk={env:'claude-code',skills:[{name:'easy-commit',installed:true}],
+      byProvider:{antigravity:[{name:'easy-commit',installed:true}],codex:[{name:'easy-commit',installed:true}],claude:[{name:'easy-commit',installed:true}]}};
+    renderSkills(demoSk);return;
+  }
   fetch('/skills',{cache:'no-store'}).then(function(r){return r.json()}).then(renderSkills)
     .catch(function(){renderSkills(null)});
 }
+qa('.skpill').forEach(function(b){
+  b.onclick=function(e){
+    e.stopPropagation();
+    pending=null;lastAutoCand=candidate(ctx);
+    quickSkillReturn=true;
+    setMode('skills');
+    openSkill(true);
+    syncPinUI();tick();
+  };
+});
 function runSkill(action){
   if(DEMO){toast('(demo) would run easy-commit '+action);return}
   fetch('/run-skill',{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify({action:action})})
@@ -1115,7 +1155,11 @@ $('skA_commit').onclick=function(e){e.stopPropagation();runSkill('commit')};
 $('skA_push').onclick=function(e){e.stopPropagation();runSkill('push')};
 $('skA_pr').onclick=function(e){e.stopPropagation();runSkill('pr')};
 $('skA_merge').onclick=function(e){e.stopPropagation();runSkill('merge')};
-$('skBack').onclick=function(e){e.stopPropagation();skShowList()};
+$('skBack').onclick=function(e){
+  e.stopPropagation();
+  if(quickSkillReturn){quickSkillReturn=false;setMode('dev');syncPinUI();tick();return}
+  skShowList();
+};
 $('cmClose').onclick=function(e){e.stopPropagation();closeCommit()};
 
 /* ---- accessibility: tappable cards are buttons (keyboard + screen reader) ---- */
@@ -1136,7 +1180,7 @@ try{
 }catch(e){}
 
 setMode('dev');
-poll();ctxPoll();tick();lapPoll();
+poll();ctxPoll();tick();lapPoll();loadSkills();
 setInterval(poll,15000);setInterval(ctxPoll,2000);setInterval(tick,1000);setInterval(lapPoll,10000);
 document.addEventListener('click',function(){
   var e=document.documentElement;
