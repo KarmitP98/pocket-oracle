@@ -476,11 +476,12 @@ function goSkills(){ // land on the Skills screen after a commit
   decideMode();render();tick();
 }
 function decideMode(){
+  var cc=ctx&&ctx.commit&&(ctx.commit.active||ctx.commit.done);
+  if(cc){pending=null;setMode('commit');return} // a live commit overrides everything, even a pinned screen
   var pin=pinned();
   if(pin){pending=null;setMode(pin);return}
   var c=candidate(ctx);
-  if(c==='commit'||curMode==='commit'){pending=null;setMode(c);return} // entering/leaving commit is instant
-  if(curMode===null||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving idle is instant
+  if(curMode===null||curMode==='commit'||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving commit/idle is instant
   if(c===curMode){pending=null;return}
   var now=Date.now();
   if(c!==pending){pending=c;pendingSince=now;return} // new candidate: start the clock, don't switch yet
