@@ -170,6 +170,23 @@ function openRelogin() {
   return true;
 }
 
+function runEasyCommit(action) {
+  // action is a fixed id; map to one fixed easy-commit flag set. No caller-supplied command string.
+  const flags = { commit: '', push: '-p', pr: '-pr', merge: '-m' };
+  if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(flags, action)) return { ok: false, code: 400 };
+  const cwd = projectCwd; // module-level var set in poll(); the active project repo
+  if (!cwd) return { ok: false, code: 409 };
+  const arg = '/easy-commit' + (flags[action] ? ' ' + flags[action] : '');
+  // Visible INTERACTIVE terminal (no -p): the session runs easy-commit and can pause in
+  // the window for the user to approve git/push/PR/merge. -p is print/non-interactive and
+  // cannot prompt, so it gets blocked on the first git command. Pre-allow common git/gh/edit
+  // so routine steps don't each prompt. `--allowedTools` is variadic, so it would otherwise
+  // swallow the prompt; `--` ends option parsing and makes `arg` the positional prompt.
+  execFile('cmd.exe', ['/c', 'start', 'Easy Commit', 'cmd', '/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg],
+    { cwd, windowsHide: true }, () => {});
+  return { ok: true, code: 204 };
+}
+
 // ---- activity: per-model token/message tallies from transcripts (incremental) ----
 const scanState = new Map(); // file -> { pos, recs: Map(messageId -> rec) }
 let activity = { today: null, week: null, byModel: [] };
@@ -385,6 +402,17 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === 'POST' && p === '/run-skill') {
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 200) req.destroy(); });
+    req.on('end', () => {
+      let a = null; try { a = JSON.parse(body).action; } catch (_) {}
+      const result = runEasyCommit(a);
+      res.writeHead(result.code).end();
+    });
+    return;
+  }
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   if (p === '/data') {
     const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
@@ -404,6 +432,13 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
         media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git }));
     });
+  } else if (p === '/skills') {
+    const out = {
+      env: fs.existsSync(CLAUDE_DIR) ? 'claude-code' : null,
+      skills: [{ name: 'easy-commit', installed: fs.existsSync(path.join(CLAUDE_DIR, 'skills', 'easy-commit', 'SKILL.md')) }],
+    };
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(out));
   } else if (p === '/laptop') {
     laptopStats().then((s) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

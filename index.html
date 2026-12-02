@@ -186,6 +186,25 @@
   .tbl .g{grid-column:1/-1;color:#8c897e;font-size:3.3vmin;letter-spacing:.3vmin;text-transform:uppercase;margin-top:1.4vmin}
   .note{font-size:4vmin;color:#8c897e}
   .small{font-size:3.5vmin;color:#8c897e;margin-top:2vmin;line-height:1.45}
+  /* skills view */
+  #vSkills{grid-template-rows:auto 1fr;position:relative}
+  .skilllist{display:flex;flex-direction:column;gap:2.4vmin;padding:1vmin 0;min-height:0;overflow:hidden auto}
+  /* centered title + brief description, shared by the skill card and the action buttons */
+  .sklabel{font-weight:700;line-height:1.14}
+  .skdesc{font-size:3.4vmin;font-weight:500;color:#8c897e;line-height:1.3}
+  .skillcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3vmin;padding:5vmin 4.5vmin;text-align:center;color:#f2efe4;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .skillcard .sklabel{font-size:6vmin}
+  .skillcard:active{background:linear-gradient(135deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 60%)}
+  .skillnone{margin:auto;text-align:center;font-size:4.4vmin;line-height:1.4;color:#8c897e;padding:6vmin}
+  .skactions{position:absolute;inset:0;z-index:2;padding:0;background:#07070a;display:flex;flex-direction:column;gap:2vmin;height:100%;min-height:0}
+  .skactions[hidden]{display:none}
+  .skillbtn{flex:1;width:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5vmin;text-align:center;
+            border-radius:4vmin;border:1px solid #20202a;font:inherit;color:#f2efe4;padding:0 5vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
+            background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+  .skillbtn .sklabel{font-size:5.2vmin}
+  .skillbtn:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%);transform:scale(.99)}
+  .skback{flex:0 0 auto;width:100%;border-radius:3vmin;border:1px solid #20202a;background:transparent;font:inherit;font-size:4.4vmin;color:#8c897e;padding:2.2vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .skback:active{background:rgba(255,255,255,.06)}
 </style></head><body>
 <div class="rot">Rotate the phone to portrait</div>
 <div class="wrap" id="g">
@@ -257,6 +276,34 @@
   <div class="view" id="vIdle">
     <div class="icenter cyc tap" aria-label="Change screen mode"><div class="bigclock" id="iClk">--:--</div><div class="idate" id="iDate"></div><div class="ilap" id="iLap"></div></div>
     <div class="card strip tap stripHost"></div>
+  </div>
+
+  <!-- SKILLS -->
+  <div class="view" id="vSkills">
+    <div class="card hdr tap cyc">
+      <div class="clock" style="font-size:9vmin">Skills</div>
+      <div class="hr"><div class="date" id="skEnv">&nbsp;</div></div>
+    </div>
+    <div id="skList" class="skilllist"></div>
+    <div class="skactions" id="skActions" hidden>
+      <button class="skillbtn" id="skA_commit" type="button">
+        <span class="sklabel">Commit</span>
+        <span class="skdesc">Clean local commits &mdash; nothing is pushed</span>
+      </button>
+      <button class="skillbtn" id="skA_push" type="button">
+        <span class="sklabel">Commit and Push</span>
+        <span class="skdesc">Commit, then push the branch to the remote</span>
+      </button>
+      <button class="skillbtn" id="skA_pr" type="button">
+        <span class="sklabel">Commit, Push, and PR</span>
+        <span class="skdesc">Push and open a pull request for review</span>
+      </button>
+      <button class="skillbtn" id="skA_merge" type="button">
+        <span class="sklabel">Commit, Push, PR, and Merge</span>
+        <span class="skdesc">Open the PR, then merge it in one go</span>
+      </button>
+      <button class="skback" id="skBack" type="button">&lsaquo; Back</button>
+    </div>
   </div>
 
 </div>
@@ -361,7 +408,7 @@ function lapPoll(){fetch('/laptop',{cache:'no-store'}).then(function(r){return r
 /* ---- context: which app is in front, idle, media, git ---- */
 var ctx=null, ctxAt=0, curMode=null, pending=null, pendingSince=0;
 var SWITCH_HOLD_MS=2000; // a new candidate app must stay in front this long before the screen switches (poll-rate independent)
-function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle')?p:null}
+function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle'||p==='skills')?p:null}
 var BROWSERS={chrome:1,msedge:1,firefox:1,brave:1,opera:1,vivaldi:1,arc:1};
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
 function candidate(c){
@@ -378,7 +425,8 @@ function candidate(c){
 function setMode(m){
   if(m===curMode)return;
   curMode=m;
-  ['Dev','Media','Idle'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  ['Dev','Media','Idle','Skills'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  if(m==='skills')loadSkills();
   render();
 }
 function decideMode(){
@@ -400,7 +448,7 @@ function ctxPoll(){
 }
 function cycleMode(e){
   if(e)e.stopPropagation();
-  var order=['auto','dev','media','idle'],cur=pinned()||'auto',nx=order[(order.indexOf(cur)+1)%4];
+  var order=['auto','dev','media','idle','skills'],cur=pinned()||'auto',nx=order[(order.indexOf(cur)+1)%order.length];
   try{if(nx==='auto')localStorage.removeItem('panelMode');else localStorage.setItem('panelMode',nx)}catch(x){}
   toast(nx==='auto'?'Mode: auto':'Mode pinned: '+nx);
   decideMode();render();tick();
@@ -608,6 +656,42 @@ function relogin(){
     .then(function(r){toast(r.ok?'Opening Claude login in a terminal on the laptop':'Could not open login terminal')})
     .catch(function(){toast('Laptop unreachable')});
 }
+
+/* ---- Skills view (pin-only): list skills, drill into Easy Commit, run an action on the laptop ---- */
+function skShowList(){$('skActions').setAttribute('hidden','');$('skList').style.display=''}
+function openSkill(){$('skList').style.display='none';$('skActions').removeAttribute('hidden')}
+function renderSkills(d){
+  var list=$('skList'),n=0;
+  $('skEnv').textContent=(d&&d.env==='claude-code')?'Claude Code':'No AI agent detected';
+  list.innerHTML='';
+  ((d&&d.skills)||[]).forEach(function(s){
+    if(!s||!s.installed||s.name!=='easy-commit')return;
+    var c=document.createElement('div');
+    c.className='card skillcard';c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Easy Commit');
+    c.innerHTML='<span class="sklabel">Easy Commit</span><span class="skdesc">One tap: tidy, logical commits</span>';
+    c.onclick=function(e){e.stopPropagation();openSkill()};
+    list.appendChild(c);n++;
+  });
+  if(!n)list.innerHTML='<div class="skillnone">no skills installed</div>';
+  skShowList();
+}
+function loadSkills(){
+  skShowList();
+  if(DEMO){renderSkills({env:'claude-code',skills:[{name:'easy-commit',installed:true}]});return}
+  fetch('/skills',{cache:'no-store'}).then(function(r){return r.json()}).then(renderSkills)
+    .catch(function(){renderSkills(null)});
+}
+function runSkill(action){
+  if(DEMO){toast('(demo) would run easy-commit '+action);return}
+  fetch('/run-skill',{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify({action:action})})
+    .then(function(r){toast(r.ok||r.status===204?'Easy Commit launched on laptop':r.status===409?'No active project to commit':'Could not launch')})
+    .catch(function(){toast('Laptop unreachable')});
+}
+$('skA_commit').onclick=function(e){e.stopPropagation();runSkill('commit')};
+$('skA_push').onclick=function(e){e.stopPropagation();runSkill('push')};
+$('skA_pr').onclick=function(e){e.stopPropagation();runSkill('pr')};
+$('skA_merge').onclick=function(e){e.stopPropagation();runSkill('merge')};
+$('skBack').onclick=function(e){e.stopPropagation();skShowList()};
 
 /* ---- accessibility: tappable cards are buttons (keyboard + screen reader) ---- */
 function lab(sel,txt){qa(sel).forEach(function(e){if(!e.getAttribute('aria-label'))e.setAttribute('aria-label',txt)})}
