@@ -1,5 +1,5 @@
 /* ---- active usage provider on Dev: auto from focus, or pinned ---- */
-var curProvider='claude', pendProv=null, pendProvSince=0, provInited=false, seenDirectProv=false;
+var curProvider='claude', provInited=false, seenDirectProv=false;
 var demoProv=DEMO&&validProvider(Q.get('provider'))?Q.get('provider'):null;
 function validProvider(p){return Object.prototype.hasOwnProperty.call(PROVIDERS,p)}
 function pinnedProvider(){
@@ -21,14 +21,11 @@ function setProvider(p){
 }
 function decideProvider(){
   var pin=pinnedProvider();
-  if(pin){pendProv=null;provInited=true;setProvider(pin);return}
+  if(pin){provInited=true;setProvider(pin);return}
   if(ctx&&validProvider(ctx.devProvider))seenDirectProv=true;
   var c=candidateProvider(ctx);
-  if(!provInited||c==='codex'||curProvider==='codex'){provInited=true;pendProv=null;setProvider(c);return}
-  if(c===curProvider){pendProv=null;return}
-  var now=Date.now();
-  if(c!==pendProv){pendProv=c;pendProvSince=now;return}
-  if(now-pendProvSince>=SWITCH_HOLD_MS){pendProv=null;setProvider(c)}
+  provInited=true;
+  if(c!==curProvider)setProvider(c);
 }
 function cycleProvider(e){
   if(e)e.stopPropagation();
