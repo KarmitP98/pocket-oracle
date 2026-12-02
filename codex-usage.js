@@ -1,9 +1,28 @@
 'use strict';
 
-const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, execFile } = require('node:child_process');
 const { createInterface } = require('node:readline');
 
-function readCodexUsage(executable = process.env.CODEX_EXE || 'codex.exe', timeoutMs = 15000) {
+let cachedCodexExe = null;
+
+function discoverWindowsAppsCodex() {
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-Command',
+      '(Get-AppxPackage OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation'],
+      { windowsHide: true, timeout: 5000 }, (err, out) => {
+        if (err) return resolve(null);
+        const dir = String(out || '').trim();
+        if (!dir) return resolve(null);
+        const candidate = path.join(dir, 'app', 'resources', 'codex.exe');
+        try { if (fs.existsSync(candidate)) return resolve(candidate); } catch (_) {}
+        resolve(null);
+      });
+  });
+}
+
+function readCodexUsageOnce(executable, timeoutMs) {
   return new Promise((resolve) => {
     const child = spawn(executable, ['app-server', '--listen', 'stdio://'], {
       windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
@@ -13,21 +32,21 @@ function readCodexUsage(executable = process.env.CODEX_EXE || 'codex.exe', timeo
     let finished = false;
     let expectedId = 1;
 
-    function finish(state, message, usage) {
+    function finish(state, message, usage, code) {
       if (finished) return;
       finished = true;
       clearTimeout(timeout);
       lines.close();
       child.stdin.destroy();
       child.kill();
-      resolve({ state, message, ...usage });
+      resolve({ state, message, code, ...usage });
     }
     function send(method, id, params) {
       child.stdin.write(JSON.stringify({ method, id, params }) + '\n');
     }
 
     child.once('error', (error) => finish('error',
-      error.code === 'ENOENT' ? 'Codex CLI not found' : 'Could not start Codex CLI'));
+      error.code === 'ENOENT' ? 'Codex CLI not found' : 'Could not start Codex CLI', undefined, error.code));
     child.once('close', () => finish('error', 'Codex App Server closed'));
     child.stdin.on('error', () => finish('error', 'Codex App Server connection failed'));
     lines.on('line', (line) => {
@@ -59,6 +78,22 @@ function readCodexUsage(executable = process.env.CODEX_EXE || 'codex.exe', timeo
     });
     send('initialize', 1, { clientInfo: { name: 'pocket_oracle', version: '1.0.0' } });
   });
+}
+
+async function readCodexUsage(executable = process.env.CODEX_EXE || '', timeoutMs = 15000) {
+  const explicit = Boolean(executable);
+  const target = executable || cachedCodexExe || 'codex.exe';
+  let result = await readCodexUsageOnce(target, timeoutMs);
+  if (!explicit && result.code === 'ENOENT') {
+    cachedCodexExe = null;
+    const discovered = await discoverWindowsAppsCodex();
+    if (discovered) {
+      cachedCodexExe = discovered;
+      result = await readCodexUsageOnce(discovered, timeoutMs);
+    }
+  }
+  const { code, ...clean } = result;
+  return clean;
 }
 
 function normalizeRateLimits(result) {
