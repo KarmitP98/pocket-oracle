@@ -46,6 +46,8 @@
   .date{font-size:3.8vmin;color:#8c897e}
   .conn{font-size:3.6vmin;color:#8c897e;margin-top:.8vmin;white-space:nowrap}
   .conn.warn{color:#f5b942}.conn.bad{color:#ff6b6b}
+  .conn.relogin{cursor:pointer;text-decoration:underline;text-underline-offset:.5vmin}
+  .conn.relogin:active{opacity:.6}
   .dot{display:inline-block;width:2.2vmin;height:2.2vmin;border-radius:50%;background:#555;margin-right:1vmin;vertical-align:middle}
   .dot.ok{background:#3fb950;box-shadow:0 0 1.4vmin #3fb950;animation:beat 2.4s ease-in-out infinite}
   .dot.stale{background:#f5b942;box-shadow:0 0 1.4vmin #f5b942}
@@ -504,9 +506,11 @@ function render(){
   var bad=(d.state==='relogin'||d.state==='error'||d.state==='nodata'||offline)&&!rl;
   $('dot').className='dot '+(bad?'bad':stale?'stale':'ok');
   var u=$('upd'),c=$('conn');c.className='conn';
+  c.onclick=null;c.setAttribute('role','status');c.removeAttribute('tabindex');c.removeAttribute('aria-label');
   u.textContent=isFinite(age)?'updated '+secs(age)+' ago':'no data yet';
   if(offline){u.textContent='server unreachable';c.className='conn bad'}
-  else if(d.state==='relogin'){u.textContent='re-login Claude Code';c.className='conn bad'}
+  else if(d.state==='relogin'){u.textContent='re-login Claude Code';c.className='conn bad relogin';
+    c.onclick=relogin;c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Re-login Claude Code on the laptop')}
   else if(d.state==='nodata'&&d.fiveHour==null){u.textContent='no data';c.className='conn bad'}
   else if(rl){u.textContent='rate limited · '+(isFinite(age)?rel(age)+' old':'retrying');c.className='conn warn'}
   else if(d.state==='error'){u.textContent=(isFinite(age)?'stale '+rel(age)+' · ':'')+'API error';c.className='conn bad'}
@@ -595,6 +599,13 @@ function openTaskMgr(){
     .catch(function(){toast('Laptop unreachable')});
 }
 $('tC').onclick=openTaskMgr;$('tM').onclick=openTaskMgr;
+
+/* ---- tap the re-login prompt: open a terminal running `claude auth login` on the laptop ---- */
+function relogin(){
+  fetch('/relogin',{method:'POST',headers:{'X-Panel':'1'}})
+    .then(function(r){toast(r.ok?'Opening Claude login in a terminal on the laptop':'Could not open login terminal')})
+    .catch(function(){toast('Laptop unreachable')});
+}
 
 /* ---- accessibility: tappable cards are buttons (keyboard + screen reader) ---- */
 function lab(sel,txt){qa(sel).forEach(function(e){if(!e.getAttribute('aria-label'))e.setAttribute('aria-label',txt)})}

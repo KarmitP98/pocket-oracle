@@ -10,7 +10,7 @@ The phone sits in portrait, plugged in over USB, and shows what matters right no
 | **Idle** | 2 minutes without input, or the screen is locked | a big clock and the two usage rings |
 
 Tap a usage card for details (per-model limits, token activity), tap the clock to pin or release a screen,
-tap CPU or Memory to open Task Manager on the laptop.
+tap CPU or Memory to open Task Manager on the laptop. When the token has expired, tap the "re-login Claude Code" prompt to open a terminal on the laptop running `claude auth login`.
 
 <p align="center">
   <img src="docs/dev.png" width="30%" alt="Dev screen: usage rings and laptop vitals">
@@ -65,7 +65,7 @@ phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  <-- every
 
 - The server binds to `127.0.0.1` only; the phone reaches it through `adb reverse`, nothing is exposed to your network.
 - Your Claude token is read from the local credentials file (or `CLAUDE_CODE_OAUTH_TOKEN`), is only sent to `api.anthropic.com`, and is never logged. If it has expired the panel shows "re-login Claude Code"; it never refreshes tokens itself.
-- Actions the phone can trigger are a fixed list: open Task Manager, media keys, and volume (set 0-100 / up / down / mute). Each needs a custom `X-Panel` header, so other websites in your browser cannot trigger them.
+- Actions the phone can trigger are a fixed list: open Task Manager, media keys, volume (set 0-100 / up / down / mute), and opening a terminal that runs `claude auth login` (shown only when your token has expired). Each is a fixed command with no phone-supplied input and needs a custom `X-Panel` header, so other websites in your browser cannot trigger them.
 
 ## Configuration
 

@@ -163,6 +163,13 @@ function mediaKey(action) {
   return true;
 }
 
+function openRelogin() {
+  // Fixed command, no input. Opens a visible terminal that runs `claude auth login`
+  // and stays open (cmd /k) so the interactive login can complete on the laptop.
+  execFile('cmd.exe', ['/c', 'start', 'Claude login', 'cmd', '/k', 'claude', 'auth', 'login'], { windowsHide: true }, () => {});
+  return true;
+}
+
 // ---- activity: per-model token/message tallies from transcripts (incremental) ----
 const scanState = new Map(); // file -> { pos, recs: Map(messageId -> rec) }
 let activity = { today: null, week: null, byModel: [] };
@@ -359,6 +366,13 @@ const server = http.createServer((req, res) => {
       let b = null; try { b = JSON.parse(body); } catch (_) {}
       res.writeHead(sendVolume(b) ? 204 : 400).end();
     });
+    return;
+  }
+  if (req.method === 'POST' && p === '/relogin') {
+    // Fixed action, no input used. Custom header forces a CORS preflight, so other websites can't trigger it.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    openRelogin();
+    res.writeHead(204).end();
     return;
   }
   if (req.method === 'POST' && p === '/media') {
