@@ -3,9 +3,9 @@
 //   2. Global Antigravity hooks (~/.gemini/config/hooks.json) -> agy-activity-hook.js (live project/git/model across App, CLI, IDE)
 //
 // Usage:
-//   node install-agy-hooks.js              install/refresh hooks (additive, preserves existing settings/hooks)
-//   node install-agy-hooks.js --force      also overwrite an existing custom agy statusLine command
-//   node install-agy-hooks.js --uninstall  remove Pocket Oracle hooks only
+//   node installers/install-agy-hooks.js              install/refresh hooks (additive, preserves existing settings/hooks)
+//   node installers/install-agy-hooks.js --force      also overwrite an existing custom agy statusLine command
+//   node installers/install-agy-hooks.js --uninstall  remove Pocket Oracle hooks only
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -14,8 +14,8 @@ const path = require('path');
 const GEMINI_DIR = process.env.GEMINI_DIR || path.join(os.homedir(), '.gemini');
 const CLI_SETTINGS = path.join(GEMINI_DIR, 'antigravity-cli', 'settings.json');
 const GLOBAL_HOOKS = path.join(GEMINI_DIR, 'config', 'hooks.json');
-const STATUS_HOOK = path.join(__dirname, 'agy-status-hook.js').replace(/\\/g, '/');
-const ACTIVITY_HOOK = path.join(__dirname, 'agy-activity-hook.js').replace(/\\/g, '/');
+const STATUS_HOOK = path.join(__dirname, '..', 'hooks', 'agy-status-hook.js').replace(/\\/g, '/');
+const ACTIVITY_HOOK = path.join(__dirname, '..', 'hooks', 'agy-activity-hook.js').replace(/\\/g, '/');
 const HOOK_KEY = 'pocket-oracle-activity';
 
 const uninstall = process.argv.includes('--uninstall');

@@ -18,7 +18,7 @@ tap CPU or Memory to open Task Manager on the laptop. When the token has expired
   <img src="docs/idle.png" width="30%" alt="Idle screen: big clock and usage rings">
 </p>
 
-Preview with `index.html?demo=1&mode=dev` in a browser. Add `&provider=codex` or `&provider=antigravity` to try each provider with sample data.
+Preview with `public/index.html?demo=1&mode=dev` in a browser. Add `&provider=codex` or `&provider=antigravity` to try each provider with sample data.
 
 > **Heads up**
 > - Claude usage comes from an **undocumented** Anthropic endpoint (`/api/oauth/usage`). It can change or disappear, and it
@@ -39,7 +39,7 @@ Preview with `index.html?demo=1&mode=dev` in a browser. Add `&provider=codex` or
 2. Plug the phone into the laptop and accept the "Allow USB debugging" prompt. `adb devices` should list it as `device`.
 3. Clone this repo.
 4. Test the server on its own: `node server.js`, then open <http://localhost:8080> on the laptop.
-5. Optional, enable Antigravity hooks (live `agy` quota + App/CLI/IDE project/git sync): run `node install-agy-hooks.js` (remove later with `node install-agy-hooks.js --uninstall`).
+5. Optional, enable Antigravity hooks (live `agy` quota + App/CLI/IDE project/git sync): run `node installers/install-agy-hooks.js` (remove later with `node installers/install-agy-hooks.js --uninstall`). To answer Claude questions and permission prompts from the phone, run `node installers/install-question-hook.js`. Re-run both installers if you move the checkout.
 6. Run `powershell -ExecutionPolicy Bypass -File start.ps1`. It starts the server, forwards the port over USB,
    locks the phone to portrait and opens the page in Chrome on the phone. Tap the screen once for fullscreen.
 7. Optional, run at login: put a shortcut to `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<path>\start.ps1"` in `shell:startup`.
@@ -56,9 +56,9 @@ Dev shows Codex when its desktop window or a tagged Codex terminal tab has focus
 For terminal sessions, run the launcher from the project you want to open. Use the full script path when running it outside the panel repo.
 
 ```powershell
-.\open-agent-tab.ps1 codex
-.\open-agent-tab.ps1 claude
-.\open-agent-tab.ps1 antigravity
+.\scripts\open-agent-tab.ps1 codex
+.\scripts\open-agent-tab.ps1 claude
+.\scripts\open-agent-tab.ps1 antigravity
 ```
 
 Windows Terminal needs `showTerminalTitleInTitlebar` enabled. It is on by default. The launcher creates a dedicated tab with a fixed title so switching tabs switches the Dev provider.
@@ -70,15 +70,16 @@ phone (Chrome)  <-- USB / adb reverse -->  server.js (127.0.0.1:8080)  -->  api.
                                                |
                                                +-- Codex App Server over local stdio
                                                +-- Antigravity CLI and local hooks
-                                               +-- ctx-helper.ps1  foreground app, idle time, now playing, volume
+                                               +-- scripts/ctx-helper.ps1  foreground app, idle time, now playing, volume
                                                +-- git, battery, CPU, memory, transcript token stats (local files)
 ```
 
-- `server.js` - zero-dependency Node server. Polls usage every 120 s by default, caches the last Claude and Antigravity readings on disk, serves the page and a small JSON API.
-- `codex-usage.js` - reads and normalizes Codex rate limits. Keeps the last successful Codex reading in memory through the panel server.
-- `index.html` - the whole UI (portrait only, plain HTML / CSS / JS).
-- `ctx-helper.ps1` - persistent PowerShell helper. Reads foreground app, idle time, media, and volume. It checks Windows Terminal titles locally against fixed tags and sends the provider ID.
-- `mediakey.ps1` - presses play / pause / next / previous.
+- `server.js` - entry point; starts `src/app.js`. Zero-dependency Node server. Polls usage every 120 s by default, caches the last Claude and Antigravity readings on disk, serves the page and a small JSON API.
+- `src/` - server modules, one job each: `config.js`, `router.js`, `routes/` (HTTP endpoints), `providers/` (Claude, Codex, Antigravity usage), `activity/` (transcript token stats), `asks/` (phone question / permission queue), `commit/` (Easy Commit runs), `system/` (helper, git, laptop vitals, fixed actions).
+- `public/` - the UI (portrait only, plain HTML / CSS / JS, no build). `index.html` holds the markup; `css/` and `js/` hold one file per screen or concern, loaded in order.
+- `hooks/` and `installers/` - optional Claude ask sync and Antigravity telemetry hooks, and the scripts that install them.
+- `scripts/ctx-helper.ps1` - persistent PowerShell helper. Reads foreground app, idle time, media, and volume. It checks Windows Terminal titles locally against fixed tags and sends the provider ID.
+- `scripts/mediakey.ps1` - presses play / pause / next / previous. `scripts/open-agent-tab.ps1` opens tagged agent tabs.
 - `start.ps1` - launcher and phone-link keeper.
 - `docs/` - screenshots used in this README (rendered from demo mode).
 

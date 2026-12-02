@@ -1,0 +1,23 @@
+/* Skills list and the Easy Commit status screen. */
+/* skills view */
+#vSkills{grid-template-rows:auto 1fr;position:relative}
+.skilllist{display:flex;flex-direction:column;gap:2.4vmin;padding:1vmin 0;min-height:0;overflow:hidden auto}
+/* centered title + brief description, shared by the skill card and the action buttons */
+.sklabel{font-weight:700;line-height:1.14}
+.skdesc{font-size:3.4vmin;font-weight:500;color:#8c897e;line-height:1.3}
+.skillcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3vmin;padding:5vmin 4.5vmin;text-align:center;color:#f2efe4;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.skillcard .sklabel{font-size:6vmin}
+.skillcard:active{background:linear-gradient(135deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 60%)}
+.skillnone{margin:auto;text-align:center;font-size:4.4vmin;line-height:1.4;color:#8c897e;padding:6vmin}
+.skactions{position:absolute;inset:0;z-index:2;padding:0;background:#07070a;display:flex;flex-direction:column;gap:2vmin;height:100%;min-height:0}
+.skactions[hidden]{display:none}
+.skillbtn{flex:1;width:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5vmin;text-align:center;
+          border-radius:4vmin;border:1px solid #20202a;font:inherit;color:#f2efe4;padding:0 5vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
+          background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+.skillbtn .sklabel{font-size:5.2vmin}
+.skillbtn:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%);transform:scale(.99)}
+.skback{flex:0 0 auto;width:100%;border-radius:3vmin;border:1px solid #20202a;background:transparent;font:inherit;font-size:4.4vmin;color:#8c897e;padding:2.2vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.skback:active{background:rgba(255,255,255,.06)}
+@keyframes cmspin{to{transform:rotate(360deg)}}
+#cmSpin{display:inline-block;animation:cmspin 1s linear infinite;color:#d7a56a;font-size:3.2vmin}
+#vCommit.done #cmSpin{display:none}

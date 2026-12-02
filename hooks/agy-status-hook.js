@@ -1,5 +1,5 @@
 // Antigravity CLI (agy) statusLine hook: forwards documented quota & session telemetry to the local panel server.
-// Installed in ~/.gemini/antigravity-cli/settings.json via `node install-agy-hooks.js` with `stack_with_default: true`.
+// Installed in ~/.gemini/antigravity-cli/settings.json via `node installers/install-agy-hooks.js` with `stack_with_default: true`.
 // FAILS OPEN: any error or timeout exits 0 with empty stdout so the built-in agy status line is unaffected.
 // Zero deps; talks to loopback only; strips PII (email, titles, prompts).
 'use strict';
