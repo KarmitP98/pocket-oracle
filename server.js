@@ -171,6 +171,20 @@ function openRelogin() {
   return true;
 }
 
+function cleanClaudeEnv() {
+  // If this server was started from inside a Claude Code session (or the desktop app), it inherits that session's
+  // CLAUDE_CODE_* / CLAUDECODE markers. The phone-launched `claude` would then think it is a child session and turn
+  // TRANSCRIPT SAVING OFF ("inherited CLAUDE_CODE_CHILD_SESSION marker"), so the live status panel never finds a
+  // transcript and sits on "Starting…". Launch it with a clean env. Auth (CLAUDE_CODE_OAUTH_TOKEN) is kept.
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k === 'CLAUDE_CODE_OAUTH_TOKEN') { env[k] = v; continue; }
+    if (k === 'CLAUDECODE' || k === 'CLAUDE_PID' || k === 'CLAUDE_EFFORT' || /^CLAUDE_(CODE|AGENT|PREVIEW)_/.test(k)) continue;
+    env[k] = v;
+  }
+  return env;
+}
+
 function runEasyCommit(action) {
   // action is a fixed id; map to one fixed easy-commit flag set. No caller-supplied command string.
   const flags = { commit: '', push: '-p', pr: '-p -pr', merge: '-p -pr -m' };
@@ -192,12 +206,16 @@ function runEasyCommit(action) {
   // Launch cmd via PowerShell Start-Process -PassThru so we learn the window's PID (plain
   // `cmd /c start` detaches and the real PID is lost). Args are our own (whitelisted action,
   // local cwd) — each is single-quoted for PowerShell. The cmd window is still visible/interactive.
-  const psArgs = ['/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg];
+  // Start-Process joins -ArgumentList items with plain spaces and does NOT quote them, so any item containing a space
+  // (the "/easy-commit -p -pr" prompt, the allowedTools list, a cwd like "E:\AI Programming") would be split into
+  // separate words and the flags silently lost. Wrap those in double quotes ourselves (none of our values contain ").
+  const winq = (s) => (/[\s()]/.test(s) ? '"' + s + '"' : s);
+  const psArgs = ['/k', 'claude', '--add-dir', cwd, '--allowedTools', 'Bash(git *),Bash(gh *),Edit,Write', '--', arg].map(winq);
   const psList = psArgs.map((s) => "'" + String(s).replace(/'/g, "''") + "'").join(',');
   const launchedCwd = cwd;
   execFile('powershell.exe',
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '(Start-Process cmd -ArgumentList ' + psList + ' -PassThru).Id'],
-    { cwd, windowsHide: true, timeout: 15000 }, (_e, stdout) => {
+    { cwd, env: cleanClaudeEnv(), windowsHide: true, timeout: 15000 }, (_e, stdout) => {
       const pid = parseInt(String(stdout || '').trim(), 10);
       if (commitRun && commitRun.cwd === launchedCwd && commitRun.pid == null && Number.isInteger(pid)) commitRun.pid = pid;
     });
@@ -220,6 +238,11 @@ function commitStepLabel(cmd, desc) {
   return c ? c.split(/\s+/).slice(0, 3).join(' ') : 'Working';
 }
 
+// Windows paths differ in case and slash style between process cwd and the transcript's "cwd"; compare normalised.
+const normDir = (d) => String(d || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const sameDir = (a, b) => normDir(a) === normDir(b);
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
 function findCommitFile() {
   // The phone-launched `claude` starts a FRESH session, i.e. a NEW transcript file created at/after
   // launch. The user's own Claude session can run in the SAME repo (same cwd) while driving the
@@ -237,7 +260,7 @@ function findCommitFile() {
         let bt; try { bt = fs.statSync(p).birthtimeMs; } catch (_) { continue; }
         if (bt + 5000 < commitRun.since) continue; // created before this launch => not our session
         if (bt <= bestBirth) continue;
-        if (projectOf(p) !== commitRun.cwd) continue;
+        if (sameDir(projectOf(p), commitRun.cwd) === false) continue;
         bestBirth = bt; bestFile = p;
       }
     }
@@ -267,7 +290,7 @@ function readCommitStatus() {
             let j; try { j = JSON.parse(line); } catch (_) { continue; }
             if (j.type !== 'assistant' || !j.message || !Array.isArray(j.message.content)) continue;
             for (const b of j.message.content) {
-              if (b.type === 'tool_use' && b.name === 'Bash' && b.input) {
+              if (b.type === 'tool_use' && (b.name === 'Bash' || b.name === 'PowerShell') && b.input) { // Windows sessions may use either shell tool
                 commitRun.step = commitStepLabel(b.input.command, b.input.description);
                 commitRun.seenStep = true;
               } else if (b.type === 'text' && b.text && b.text.trim()) {
@@ -278,8 +301,14 @@ function readCommitStatus() {
         }
       } finally { fs.closeSync(fd); }
     }
-    if (commitRun.seenStep && !commitRun.done && Date.now() - commitRun.lastSeen > COMMIT_QUIESCE_MS) commitRun.done = true;
+    // quiet transcript => done. Any sign of progress counts (a shell step OR the assistant's wrap-up text), so a run
+    // that used a different tool name can't sit on "Starting…" forever.
+    if ((commitRun.seenStep || commitRun.summary) && !commitRun.done && Date.now() - commitRun.lastSeen > COMMIT_QUIESCE_MS) commitRun.done = true;
   }
+  // The launched window is gone (closed by hand) and the run never produced a step: nothing more will arrive.
+  if (!commitRun.done && Number.isInteger(commitRun.pid) && !pidAlive(commitRun.pid) && Date.now() - commitRun.since > 15000) commitRun.done = true;
+  // Never found a transcript for this run after 3 minutes: stop claiming "Starting…" and let the user dismiss it.
+  if (!commitRun.done && !commitRun.file && Date.now() - commitRun.since > 180000) { commitRun.done = true; commitRun.summary = commitRun.summary || 'Could not track this run; check the laptop terminal.'; }
   return { active: !commitRun.done, done: commitRun.done, action: commitRun.action, step: commitRun.step, summary: commitRun.summary };
 }
 
@@ -302,6 +331,104 @@ function closeCommit() {
       "[W.N]::ShowWindowAsync($p.MainWindowHandle,9); [W.N]::SetForegroundWindow($p.MainWindowHandle) }";
     execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, timeout: 8000 }, () => {});
   }
+}
+
+// ---- laptop Claude asks -> phone: multiple-choice questions AND permission requests ----
+// Global hooks (question-hook.js) POST each ask here and keep that request OPEN. The phone shows the oldest
+// pending ask; a tap (/answer for questions, /decide for permissions) resolves the held request and the hook
+// hands the result back to Claude. If the laptop answers first the held hook is killed (permission) or
+// /question-clear arrives from the PostToolUse hook (question), and the item drops off the phone.
+// FIFO queue, capped; anything beyond the cap gets 409 and shows only on the laptop.
+const Q_MAX_AGE_MS = 5 * 60 * 1000; // backstop only: the hook gives up after ~90s itself, this just guarantees a dead hook can never pin the phone
+const PENDING_MAX = 8;
+let pending = []; // oldest first: { id, kind: 'question'|'permission', since, res, ...payload }
+
+function normalizeQuestions(raw) {
+  // Accept only the AskUserQuestion shape; keep just what the phone needs. Question text and labels are
+  // returned verbatim as answer keys/values, so they are rejected (never truncated) when oversized.
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 4) return null;
+  const out = [];
+  for (const q of raw) {
+    if (!q || typeof q.question !== 'string' || !q.question || q.question.length > 1000) return null;
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) return null;
+    const options = [];
+    for (const o of q.options) {
+      if (!o || typeof o.label !== 'string' || !o.label || o.label.length > 300) return null;
+      options.push({ label: o.label, description: typeof o.description === 'string' ? o.description.slice(0, 400) : '' });
+    }
+    out.push({ question: q.question, header: typeof q.header === 'string' ? q.header.slice(0, 40) : '', multiSelect: q.multiSelect === true, options });
+  }
+  return out;
+}
+
+function validateAnswers(questions, answers) {
+  // Every question answered, every value one of the labels Claude itself offered. Phone can't inject free text.
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return null;
+  const out = {};
+  for (const q of questions) {
+    if (!Object.prototype.hasOwnProperty.call(answers, q.question)) return null;
+    const v = answers[q.question], labels = q.options.map((o) => o.label);
+    if (q.multiSelect) {
+      if (!Array.isArray(v) || v.length < 1 || v.length > labels.length || new Set(v).size !== v.length) return null;
+      if (!v.every((x) => typeof x === 'string' && labels.includes(x))) return null;
+      out[q.question] = v;
+    } else {
+      if (typeof v !== 'string' || !labels.includes(v)) return null;
+      out[q.question] = v;
+    }
+  }
+  return out;
+}
+
+function normalizePermission(b) {
+  // Display-only fields. Nothing here is ever executed or echoed back as an instruction to Claude.
+  if (!b || typeof b.id !== 'string' || !b.id || b.id.length > 200) return null;
+  if (typeof b.tool !== 'string' || !b.tool || b.tool.length > 100) return null;
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  // options mirror the laptop dialog's wording; the phone answers by INDEX into this list, never with free text
+  if (!Array.isArray(b.options) || b.options.length < 2 || b.options.length > 8) return null;
+  const options = [];
+  for (const o of b.options) {
+    if (!o || typeof o.label !== 'string' || !o.label || (o.tone !== 'allow' && o.tone !== 'deny')) return null;
+    options.push({ label: o.label.slice(0, 400), tone: o.tone });
+  }
+  return { tool: b.tool, detail: str(b.detail, 4000), where: str(b.where, 80), options };
+}
+
+function removePending(item) { const i = pending.indexOf(item); if (i >= 0) pending.splice(i, 1); }
+
+function holdPending(item, res) {
+  // Keep the hook's request open. If the hook dies (laptop answered first, or the session ended) drop it from the phone.
+  pending.push(item);
+  res.on('close', () => { if (!res.writableEnded) removePending(item); });
+}
+
+function finishPending(item, code, body) {
+  // Remove from the queue and finish the held hook request (200 + result, or an empty code the hook treats as "fall open").
+  removePending(item);
+  if (!item.res || item.res.writableEnded) return;
+  try {
+    if (body) { item.res.writeHead(code, { 'Content-Type': 'application/json' }); item.res.end(JSON.stringify(body)); }
+    else { item.res.writeHead(code); item.res.end(); }
+  } catch (_) {}
+}
+
+function expirePending() {
+  const now = Date.now();
+  for (const it of pending.slice()) if (now - it.since > Q_MAX_AGE_MS) finishPending(it, 204);
+}
+
+function publicAsk(it) {
+  // What the phone may see: never the held response, never internal fields.
+  return it.kind === 'question'
+    ? { id: it.id, kind: 'question', questions: it.questions }
+    : { id: it.id, kind: 'permission', tool: it.tool, detail: it.detail, where: it.where, options: it.options };
+}
+
+function readJsonBody(req, res, cap, cb) {
+  let body = '', dead = false;
+  req.on('data', (c) => { body += c; if (body.length > cap && !dead) { dead = true; req.destroy(); } });
+  req.on('end', () => { if (dead) return; let b = null; try { b = JSON.parse(body); } catch (_) {} cb(b); });
 }
 
 // ---- activity: per-model token/message tallies from transcripts (incremental) ----
@@ -536,6 +663,68 @@ const server = http.createServer((req, res) => {
     res.writeHead(204).end();
     return;
   }
+  if (req.method === 'POST' && p === '/question') {
+    // Called by the global PreToolUse hook. The response is HELD open until the phone answers (/answer),
+    // the laptop answers first (/question-clear), or it expires. Any non-200 tells the hook to fall open.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 64 * 1024, (b) => {
+      const questions = b && typeof b.id === 'string' && b.id.length <= 200 ? normalizeQuestions(b.questions) : null;
+      if (!questions) { res.writeHead(400).end(); return; }
+      expirePending();
+      if (pending.length >= PENDING_MAX || pending.some((x) => x.id === b.id)) { res.writeHead(409).end(); return; }
+      holdPending({ id: b.id, kind: 'question', questions, since: Date.now(), res }, res);
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/permission') {
+    // Called by the global PermissionRequest hook; held open like /question. Resolved by /decide, or dropped
+    // the moment the laptop dialog is answered (Claude Code kills the hook, which closes this connection).
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 16 * 1024, (b) => {
+      const perm = normalizePermission(b);
+      if (!perm) { res.writeHead(400).end(); return; }
+      expirePending();
+      if (pending.length >= PENDING_MAX || pending.some((x) => x.id === b.id)) { res.writeHead(409).end(); return; }
+      holdPending(Object.assign({ id: b.id, kind: 'permission', since: Date.now(), res }, perm), res);
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/answer') {
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 8 * 1024, (b) => {
+      expirePending();
+      const item = b && pending.find((x) => x.kind === 'question' && x.id === b.id);
+      if (!item) { res.writeHead(409).end(); return; }
+      const answers = validateAnswers(item.questions, b.answers);
+      if (!answers) { res.writeHead(400).end(); return; }
+      finishPending(item, 200, { answers });
+      res.writeHead(204).end();
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/decide') {
+    // Phone's verdict on a permission request: the index of one option the hook offered. Nothing else is accepted.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 1024, (b) => {
+      expirePending();
+      const item = b && pending.find((x) => x.kind === 'permission' && x.id === b.id);
+      if (!item) { res.writeHead(409).end(); return; }
+      if (!Number.isInteger(b.option) || b.option < 0 || b.option >= item.options.length) { res.writeHead(400).end(); return; }
+      finishPending(item, 200, { option: b.option });
+      res.writeHead(204).end();
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/question-clear') {
+    // Called by the PostToolUse hook: the question was answered (on the laptop), so release the phone.
+    if (req.headers['x-panel'] !== '1') { res.writeHead(403).end(); return; }
+    readJsonBody(req, res, 1024, (b) => {
+      const item = b && pending.find((x) => x.id === b.id);
+      if (item) finishPending(item, 204);
+      res.writeHead(204).end();
+    });
+    return;
+  }
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   if (p === '/data') {
     const age = cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : Infinity;
@@ -550,11 +739,14 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(out));
   } else if (p === '/context') {
     let commit = null; try { commit = readCommitStatus(); } catch (_) {}
+    expirePending();
+    const ask = pending.length ? publicAsk(pending[0]) : null; // oldest first
+    const askWaiting = Math.max(0, pending.length - 1);
     gitStatus(projectCwd).then((git) => {
       const fresh = Date.now() - ctx.t < 5000; // helper alive?
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: fresh ? ctx.app : null, locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
-        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit }));
+        media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh, git, commit, ask, askWaiting }));
     });
   } else if (p === '/skills') {
     const out = {

@@ -208,6 +208,28 @@
   .skillbtn:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%);transform:scale(.99)}
   .skback{flex:0 0 auto;width:100%;border-radius:3vmin;border:1px solid #20202a;background:transparent;font:inherit;font-size:4.4vmin;color:#8c897e;padding:2.2vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .skback:active{background:rgba(255,255,255,.06)}
+  /* QUESTION: a Claude multiple-choice card from the laptop, answered here */
+  #vQuestion{grid-template-rows:auto 1fr auto}
+  .qbody{display:flex;flex-direction:column;gap:3vmin;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
+  .qbox{display:flex;flex-direction:column;gap:1.8vmin}
+  .qchip{font-size:3.2vmin;letter-spacing:.1em;text-transform:uppercase;color:#6fd0ff;font-weight:700;padding:0 1vmin}
+  .qtext{font-size:5.6vmin;font-weight:700;line-height:1.25;color:#f2efe4;padding:0 1vmin}
+  .qopt{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:.8vmin;text-align:left;border-radius:4vmin;border:1px solid #20202a;
+        font:inherit;color:#f2efe4;padding:3.6vmin 4.5vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
+        background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);box-shadow:0 .8vmin 3vmin rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+  .qopt .sklabel{font-size:5vmin}
+  .qopt:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%)}
+  .qopt.sel{border-color:#6fd0ff;background:linear-gradient(135deg,rgba(111,208,255,.24),rgba(111,208,255,.06) 60%)}
+  .qsend{width:100%;border-radius:4vmin;border:1px solid #2d6d94;background:linear-gradient(135deg,#1c4a66,#143349);font:inherit;font-size:5vmin;font-weight:700;color:#f2efe4;
+         padding:3.4vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .qsend:disabled{opacity:.35;cursor:default}
+  .qcode{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:3.5vmin;line-height:1.4;color:#d9d5c6;background:rgba(255,255,255,.05);border:1px solid #20202a;
+         border-radius:3vmin;padding:3vmin;margin:0 0 .6vmin;white-space:pre-wrap;word-break:break-all;max-height:38vh;overflow-y:auto}
+  .qopt.allow{border-color:#2fbf71;background:#1f9d57;color:#fff}
+  .qopt.deny{border-color:#e5484d;background:#c4343a;color:#fff}
+  .qopt.allow .sklabel,.qopt.deny .sklabel{color:#fff;font-weight:700}
+  .qopt.allow:active{background:#17804a}
+  .qopt.deny:active{background:#a32a2f}
 </style></head><body>
 <div class="rot">Rotate the phone to portrait</div>
 <div class="wrap" id="g">
@@ -326,6 +348,16 @@
     </button>
   </div>
 
+  <!-- QUESTION: takes over whenever Claude on the laptop asks a multiple-choice question -->
+  <div class="view" id="vQuestion">
+    <div class="card hdr">
+      <div class="clock" style="font-size:9vmin" id="qTitle">Claude asks</div>
+      <div class="hr"><div class="date" id="qPos">&nbsp;</div></div>
+    </div>
+    <div class="qbody" id="qBody"></div>
+    <button class="qsend" id="qSend" type="button" style="display:none" disabled>Send answer</button>
+  </div>
+
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="mDet"><div class="panel">
@@ -347,6 +379,14 @@ if(DEMO){
       byModel:[{model:'claude-sonnet-5-5',todayMsgs:90,todayOut:60000,weekMsgs:582,weekOut:510000}]}};
     else if(/\/context/.test(u)){body={helper:true,app:'code',locked:false,idleSec:3,git:{branch:'main',dirty:3,ahead:1,behind:0},vol:{level:40,muted:false},
       media:{title:'Midnight City',artist:'M83',album:"Hurry Up, We're Dreaming",status:'Playing',pos:83,end:243}};
+      if(Q.get('mode')==='permission'){body.ask={id:'demo:p',kind:'permission',tool:'Bash',where:'my-project',
+        detail:'# Remove build output\nrm -rf dist node_modules/.cache',options:[{label:'Yes',tone:'allow'}].concat(Q.has('norule')?[]:[
+          {label:"Yes, and don't ask again for: rm -rf dist *",tone:'allow'},{label:'Yes, and switch to auto mode',tone:'allow'}]).concat([{label:'No',tone:'deny'}])};body.askWaiting=Q.has('queue')?2:0}
+      if(Q.get('mode')==='question'){body.ask={id:'demo:1',kind:'question',questions:[
+        {question:'Which database should the panel use?',header:'Database',multiSelect:false,options:[
+          {label:'PostgreSQL',description:'Relational, strong consistency'},{label:'SQLite',description:'Embedded, zero setup'},{label:'MongoDB',description:'Document store'}]}]};
+        if(Q.has('multi'))body.ask.questions.push({question:'Which sections should the report include?',header:'Sections',multiSelect:true,options:[
+          {label:'Summary',description:'One-paragraph overview'},{label:'Charts',description:''},{label:'Raw data',description:'Full tables'}]});}
       if(Q.get('mode')==='commit')body.commit=Q.has('done')
         ?{active:false,done:true,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
         :{active:true,done:false,action:'pr',step:'Committing'};}
@@ -449,11 +489,135 @@ function candidate(c){
 function setMode(m){
   if(m===curMode)return;
   curMode=m;
-  ['Dev','Media','Idle','Skills','Commit'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  ['Dev','Media','Idle','Skills','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
   if(m==='skills')loadSkills();
   if(m==='commit')renderCommit();
+  if(m==='question')renderQuestion();
   render();
 }
+/* ---- laptop Claude asks (multiple-choice questions + permission requests): shown + answered here, the result flows back to the laptop session ---- */
+var qId=null, qSel=[], qSending=false, qAnsweredId=null;
+function qComplete(){return qSel.every(function(s){return s.length>0})}
+function askPos(k){ // header line: question count + how many more asks are queued behind this one
+  var w=(ctx&&ctx.askWaiting)||0,parts=[];
+  if(k&&k.kind==='question'&&k.questions.length>1)parts.push(k.questions.length+' questions');
+  if(w)parts.push(w+' waiting');
+  $('qPos').textContent=parts.length?parts.join(' \u00b7 '):'\u00a0';
+}
+/* alert sound: two-note chime + vibration when a NEW ask arrives. Browsers only allow audio after a touch, so the
+   AudioContext is unlocked on the first tap/keypress anywhere on the page (the phone page is tapped when it's set up). */
+var aCtx=null;
+function audioUnlock(){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!aCtx)aCtx=new AC();
+    if(aCtx.state==='suspended')aCtx.resume();
+  }catch(e){}
+}
+['touchstart','mousedown','keydown'].forEach(function(ev){document.addEventListener(ev,audioUnlock,{passive:true})});
+function chime(){
+  try{if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}
+  try{
+    audioUnlock();if(!aCtx)return;
+    var t=aCtx.currentTime;
+    [[880,0],[1175,.18]].forEach(function(n){
+      var o=aCtx.createOscillator(),g=aCtx.createGain();
+      o.type='sine';o.frequency.value=n[0];
+      g.gain.setValueAtTime(0,t+n[1]);g.gain.linearRampToValueAtTime(.5,t+n[1]+.02);g.gain.exponentialRampToValueAtTime(.001,t+n[1]+.45);
+      o.connect(g);g.connect(aCtx.destination);o.start(t+n[1]);o.stop(t+n[1]+.5);
+    });
+  }catch(e){}
+}
+var ALERT_AFTER_MS=15000,alertTimer=null;
+function armAlert(id){ // chime only if the ask is STILL waiting after 15s (answered/cleared sooner = silence)
+  clearTimeout(alertTimer);
+  alertTimer=setTimeout(function(){if(ctx&&ctx.ask&&ctx.ask.id===id&&qAnsweredId!==id)chime()},ALERT_AFTER_MS);
+}
+function renderQuestion(){
+  var k=ctx&&ctx.ask;
+  if(!k){qId=null;clearTimeout(alertTimer);return}
+  askPos(k);
+  if(k.id===qId)return; // already built for this ask; don't wipe the user's selections on every 2s poll
+  qId=k.id;qSending=false;
+  armAlert(k.id);
+  var body=$('qBody'),send=$('qSend');
+  body.innerHTML='';body.scrollTop=0;
+  $('qTitle').textContent=k.kind==='permission'?'Permission':'Claude asks';
+  if(k.kind==='permission'){send.style.display='none';buildPermission(k,body);return}
+  buildQuestions(k,body,send);
+}
+function mkOpt(cls,label,desc,onclick){
+  var b=document.createElement('button');b.type='button';b.className='qopt'+(cls?' '+cls:'');
+  var l=document.createElement('span');l.className='sklabel';l.textContent=label;b.appendChild(l);
+  if(desc){var d=document.createElement('span');d.className='skdesc';d.textContent=desc;b.appendChild(d)}
+  b.onclick=function(e){e.stopPropagation();onclick(b)};
+  return b;
+}
+function buildQuestions(k,body,send){
+  qSel=k.questions.map(function(){return []});
+  var quick=k.questions.length===1&&!k.questions[0].multiSelect; // one single-choice question: a tap answers it
+  send.style.display=quick?'none':'';send.disabled=true;
+  k.questions.forEach(function(q,qi){
+    var box=document.createElement('div');box.className='qbox';
+    if(q.header){var ch=document.createElement('div');ch.className='qchip';ch.textContent=q.header;box.appendChild(ch)}
+    var t=document.createElement('div');t.className='qtext';t.textContent=q.question;box.appendChild(t);
+    q.options.forEach(function(o){
+      box.appendChild(mkOpt('',o.label,o.description,function(b){
+        if(qSending)return;
+        if(q.multiSelect){
+          var i=qSel[qi].indexOf(o.label);
+          if(i>=0)qSel[qi].splice(i,1);else qSel[qi].push(o.label);
+          b.classList.toggle('sel',i<0);
+        }else{
+          qSel[qi]=[o.label];
+          Array.prototype.forEach.call(box.querySelectorAll('.qopt'),function(x){x.classList.remove('sel')});
+          b.classList.add('sel');
+        }
+        if(quick){sendAnswer();return}
+        send.disabled=!qComplete();
+      }));
+    });
+    body.appendChild(box);
+  });
+}
+function buildPermission(k,body){
+  var box=document.createElement('div');box.className='qbox';
+  var ch=document.createElement('div');ch.className='qchip';ch.textContent=(k.where?k.where+' \u00b7 ':'')+'permission';box.appendChild(ch);
+  var t=document.createElement('div');t.className='qtext';t.textContent='Allow Claude to use '+k.tool+'?';box.appendChild(t);
+  if(k.detail){var c=document.createElement('pre');c.className='qcode';c.textContent=k.detail;box.appendChild(c)}
+  (k.options||[]).forEach(function(o,i){ // the laptop dialog's own wording, verbatim
+    box.appendChild(mkOpt(o.tone==='deny'?'deny':'allow',(i+1)+'. '+o.label,'',function(){decide(k.id,i)}));
+  });
+  body.appendChild(box);
+}
+function finishAsk(id,msg){ // answered (here or already on the laptop): drop it and pull the next queued ask right away
+  toast(msg);qAnsweredId=id;if(ctx)ctx.ask=null;qId=null;ctxPoll();
+}
+function postAsk(url,payload,okMsg,retry){
+  if(qSending)return;
+  qSending=true;
+  fetch(url,{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify(payload)})
+    .then(function(r){
+      if(r.ok||r.status===204)finishAsk(payload.id,okMsg);
+      else if(r.status===409)finishAsk(payload.id,'Already answered on laptop'); // someone beat us to it
+      else{qSending=false;retry();toast('Could not send')}
+    }).catch(function(){qSending=false;retry();toast('Laptop unreachable')});
+}
+function sendAnswer(){
+  var k=ctx&&ctx.ask;
+  if(!k||k.kind!=='question'||qSending||!qComplete())return;
+  var answers={};
+  k.questions.forEach(function(q,qi){answers[q.question]=q.multiSelect?qSel[qi].slice():qSel[qi][0]});
+  if(DEMO){toast('(demo) would send: '+JSON.stringify(answers));return}
+  $('qSend').disabled=true;
+  postAsk('/answer',{id:k.id,answers:answers},'Sent to laptop',function(){$('qSend').disabled=!qComplete()});
+}
+function decide(id,option){
+  if(DEMO){toast('(demo) would pick option '+(option+1));return}
+  var o=ctx&&ctx.ask&&ctx.ask.options&&ctx.ask.options[option];
+  postAsk('/decide',{id:id,option:option},o&&o.tone==='deny'?'Denied':'Allowed',function(){});
+}
+$('qSend').onclick=function(e){e.stopPropagation();sendAnswer()};
 var CM_ACT={commit:'Commit',push:'Commit + Push',pr:'Commit + Push + PR',merge:'Commit + Push + PR + Merge'};
 function renderCommit(){
   var k=ctx&&ctx.commit;if(!k)return;
@@ -476,12 +640,13 @@ function goSkills(){ // land on the Skills screen after a commit
   decideMode();render();tick();
 }
 function decideMode(){
+  if(ctx&&ctx.ask){pending=null;setMode('question');return} // a laptop Claude question/permission ask overrides everything, even a live commit
   var cc=ctx&&ctx.commit&&(ctx.commit.active||ctx.commit.done);
   if(cc){pending=null;setMode('commit');return} // a live commit overrides everything, even a pinned screen
   var pin=pinned();
   if(pin){pending=null;setMode(pin);return}
   var c=candidate(ctx);
-  if(curMode===null||curMode==='commit'||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving commit/idle is instant
+  if(curMode===null||curMode==='commit'||curMode==='question'||(curMode==='idle'&&c!=='idle')){pending=null;setMode(c);return} // leaving commit/question/idle is instant
   if(c===curMode){pending=null;return}
   var now=Date.now();
   if(c!==pending){pending=c;pendingSince=now;return} // new candidate: start the clock, don't switch yet
@@ -490,8 +655,9 @@ function decideMode(){
 function ctxPoll(){
   fetch('/context',{cache:'no-store'}).then(function(r){return r.json()}).then(function(c){
     ctx=c;ctxAt=Date.now();
+    if(c&&c.ask&&c.ask.id===qAnsweredId)c.ask=null; // a poll that was in flight when we answered
     if(c&&c.media&&c.media.status==='Playing')pausedSince=null;else if(pausedSince===null)pausedSince=Date.now();
-    decideMode();renderMedia();renderVol();renderCommit();render();
+    renderQuestion();decideMode();renderMedia();renderVol();renderCommit();render();
   }).catch(function(){ctx=null;decideMode()});
 }
 function cycleMode(e){

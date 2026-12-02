@@ -52,9 +52,38 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
 - `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /relogin` — actions
   (`/relogin` opens a laptop terminal running `claude auth login`; surfaced in the
   UI only when state is `relogin`)
+- `POST /question` + `POST /permission` (both held open), `POST /answer`,
+  `POST /decide`, `POST /question-clear` — Claude ask sync, see below. `/context`
+  carries the oldest pending `ask` (`kind` question|permission) and `askWaiting`.
 
 ### Key data pipelines
 
+- **Ask sync** (`question-hook.js`, `pending` queue): GLOBAL Claude Code hooks
+  (installed by `node install-question-hook.js` into `~/.claude/settings.json`)
+  mirror Claude's asks, from any repo/terminal/IDE/desktop app, to the phone's
+  top-priority takeover screen. FIFO queue (cap 8, oldest first, "n waiting"); a
+  hook POSTs and the server HOLDS the request open until the phone answers.
+  - *Questions* (`AskUserQuestion`, PreToolUse `pre`): phone tap -> `/answer` -> hook
+    prints `permissionDecision:allow` + `updatedInput.answers`. PostToolUse `post` ->
+    `/question-clear` when the laptop answered first. In a terminal `claude` the
+    laptop card is hidden while the hook runs (the desktop app keeps showing it).
+  - *Permissions* (PermissionRequest `perm`, matcher `*`): phone tap -> `/decide`
+    (option INDEX) -> hook prints `decision.behavior`. The phone shows the laptop
+    dialog's options word for word: Claude Code gives hooks no labels, so `buildOptions`
+    rebuilds them from `permission_suggestions` with the terminal UI's wording ("Yes",
+    one "Yes, and ..." per suggestion, "No"). A suggestion option is applied exactly
+    as offered (same destination, so "don't ask again" persists to settings and
+    "switch to X mode" changes mode, same as clicking it on the laptop). Desktop/VS Code
+    word some options differently; only the terminal wording is mirrored. The laptop
+    dialog stays visible alongside. Claude Code does NOT kill the hook when the laptop
+    answers first, so `perm` tails the session transcript (`transcript_path`) for the
+    tool's `tool_result` and hangs up, which drops the item from the phone. The event
+    has no `tool_use_id`, so the hook mints its own id. ExitPlanMode/AskUserQuestion
+    are ignored by `perm`.
+  - Hooks FAIL OPEN on any error and give the phone 90s (`QUESTION_PHONE_WAIT_S`), then
+    the normal laptop UI is all that's left. Orphaned hooks (claude killed mid-wait)
+    linger until that window ends. The hook path is absolute, so re-run the installer
+    if the checkout moves.
 - **Usage** (`poll`): GETs undocumented `/api/oauth/usage` with the Claude Code
   OAuth token. Token comes from `CLAUDE_CODE_OAUTH_TOKEN` env or
   `~/.claude/.credentials.json` (`claudeAiOauth.accessToken`). Never refreshes,
@@ -79,6 +108,8 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  --60s-->  api.an
   header so other browser sites can't trigger them; volume/media inputs are
   strictly validated server-side. `/relogin` runs a fixed `claude auth login`
   command with no phone-supplied input. ctx-helper reads app name only, never titles.
+  `/answer` only accepts labels Claude itself offered (no free text from the phone);
+  `/decide` only accepts the index of an option the hook offered. The phone can only ever answer a request that a laptop hook raised.
 - **index.html stays one self-contained file** served verbatim; demo mode
   (`?demo=1`) must keep working without a server.
 - Runtime files `.last-usage.json` and `.vol-cmd.json` are gitignored state, not
