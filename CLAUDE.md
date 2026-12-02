@@ -9,6 +9,39 @@ second screen for a Windows laptop. Shows Claude Code usage (5-hour + weekly
 rings), laptop vitals, now-playing media and volume. Windows-only, zero npm
 dependencies.
 
+## Front-end design — HARD GATE (read before ANY UI change)
+
+**The UI has a single source of truth: [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md), with a
+live visual reference in [`design-showcase.html`](design-showcase.html). Every agent
+— and every human — MUST obey it. This is a gate, not a suggestion.**
+
+Before writing, editing, or generating ANY front-end code (anything touching
+`index.html`'s markup, CSS, or visual JS, or the showcase page), you MUST:
+
+1. **Read `DESIGN_GUIDE.md` in full first.** Do not rely on memory or on this
+   summary. If you have not read it this session, read it now.
+2. **Reuse existing tokens and components only.** Use the documented colors
+   (§3), type scale (§4), spacing/shape/elevation (§5), and the core components
+   `.card` / `.num` / `.ring` / `.track` / `.toast` / glass buttons (§6). Do NOT
+   hand-roll a new card shadow, a new number treatment, or a new ring.
+3. **No new color, font, or unit may appear in the code unless it is already a
+   token in the guide.** Sizing is `vmin` (px only for `1px` borders and `99px`
+   pills). Font stack is system fonts only — never add a web font or CDN asset.
+4. **A new metric reuses an accent family (§3.4) or adds a documented row to the
+   guide FIRST, then uses it.** Inventing an undocumented accent hue is forbidden.
+5. **Honor the project constraints (§2):** zero npm deps, everything stays inside
+   the one `index.html` file, portrait only, `?demo=1` must still render, and all
+   motion must degrade under `prefers-reduced-motion`.
+6. **If a token or pattern genuinely must change, update `DESIGN_GUIDE.md` AND
+   `design-showcase.html` in the same change** so the guide, the showcase, and
+   `index.html` never drift apart.
+7. **Run the §9 checklist in the guide** and satisfy every box before considering a
+   front-end change done.
+
+A change that introduces off-system colors, fonts, units, or bespoke components
+without first updating the guide is incorrect and must be reworked — treat it the
+same as a failing build.
+
 ## Commands
 
 - Run server alone (laptop only): `node server.js` then open <http://localhost:8080>
