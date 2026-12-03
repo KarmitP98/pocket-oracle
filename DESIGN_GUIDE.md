@@ -134,11 +134,11 @@ new wrapper class) **before** using it.
 | Role | Size | Example |
 |---|---|---|
 | Idle hero clock | `25vmin` | `.bigclock` |
-| Media now-playing number | `15vmin` | `.nowp .num` |
+| Media now-playing number | `12vmin` | `.nowp .num` |
 | Laptop tile number | `13vmin` | `.t .num` |
 | Header clock | `12vmin` | `.clock` |
 | Ring center / big % | `8.2–11.5vmin` | `.rn .num` |
-| Section title (screen) | `8vmin` | `.mtitle` |
+| Section title (screen) | `5.5vmin` | `.mtitle` |
 | Headline % number | `9vmin` | `.q b` |
 | Question prompt | `5.6vmin` | `.qtext` |
 | Option / button label | `5–6vmin` | `.sklabel` |

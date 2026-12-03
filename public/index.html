@@ -78,19 +78,24 @@
         <div class="bot"><span id="mLeft"></span></div>
       </div>
     </div>
+    <div class="card vol u5" id="volCard">
+      <div class="vtop"><span class="label">Volume</span><span class="vnum" id="vNum">--</span></div>
+      <div class="vwrap">
+        <div class="vring" id="vSlider" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <defs><linearGradient id="vg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c1)"/></linearGradient></defs>
+            <circle class="rb" cx="50" cy="50" r="41"/>
+            <circle class="rf" id="vArc" cx="50" cy="50" r="41" stroke="url(#vg)"/>
+          </svg>
+          <div class="vknob" id="vKnob"></div>
+          <div class="vb" id="vMute" role="button" tabindex="0" aria-label="Mute or unmute"><svg viewBox="0 0 24 24" id="vIcon"></svg></div>
+        </div>
+      </div>
+    </div>
     <div class="ctrl u5">
       <div class="card cb" id="cPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></div>
       <div class="card cb main" id="cPlay" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></div>
       <div class="card cb" id="cNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm9-12v12h2V6h-2z"/></svg></div>
-    </div>
-    <div class="card vol u5" id="volCard">
-      <div class="vtop"><span class="label">Volume</span><span class="vnum" id="vNum">--</span></div>
-      <div class="vrow">
-        <div class="vb" id="vDown" role="button" tabindex="0" aria-label="Volume down">&minus;</div>
-        <div class="vslider" id="vSlider" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="vfill"></div><div class="vknob"></div></div>
-        <div class="vb" id="vUp" role="button" tabindex="0" aria-label="Volume up">+</div>
-        <div class="vb" id="vMute" role="button" tabindex="0" aria-label="Mute or unmute"><svg viewBox="0 0 24 24" id="vIcon"></svg></div>
-      </div>
     </div>
   </div>
 
