@@ -6,6 +6,8 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const POLL_MS = Number(process.env.POLL_MS || 120000);
 const CLAUDE_DIR = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
+const CODEX_DIR = process.env.CODEX_DIR || path.join(os.homedir(), '.codex');
+const AGENTS_DIR = process.env.AGENTS_DIR || path.join(os.homedir(), '.agents');
 const GEMINI_DIR = process.env.GEMINI_DIR || path.join(os.homedir(), '.gemini');
 
 module.exports = {
@@ -14,6 +16,8 @@ module.exports = {
   POLL_MS,
   STALE_MS: 3 * POLL_MS,
   CLAUDE_DIR,
+  CODEX_DIR,
+  AGENTS_DIR,
   CLAUDE_PROJECTS_DIR: path.join(CLAUDE_DIR, 'projects'),
   CRED_PATH: path.join(CLAUDE_DIR, '.credentials.json'),
   GEMINI_DIR,
