@@ -22,7 +22,12 @@ if(DEMO){
       body=Object.assign({},cl,{providers:{claude:cl,codex:cd,antigravity:ag}});
     }else if(/\/context/.test(u)){
       var dp=Q.get('provider')||'claude';
-      body={helper:true,app:dp,devProvider:dp,recentProvider:dp,locked:false,idleSec:3,
+      body={helper:true,app:dp,windowTitle:'pocket-oracle — Visual Studio Code',devProvider:dp,recentProvider:dp,locked:false,idleSec:3,
+        mic:Q.has('mic'),micMuted:false,
+        devices:{
+          out:[{id:'demo-out-1',name:'Speakers (Realtek Audio)',active:true},{id:'demo-out-2',name:'Headphones (WH-1000XM5)',active:false}],
+          in:[{id:'demo-in-1',name:'Microphone (ME6S)',active:true},{id:'demo-in-2',name:'Microphone (USB Camera)',active:false}]
+        },
         git:{branch:'main',dirty:3,ahead:1,behind:0},
         gitByProvider:{claude:{branch:'main',dirty:3,ahead:1,behind:0},antigravity:{branch:'antigravity_usage',dirty:2,ahead:0,behind:0}},
         vol:{level:40,muted:false},

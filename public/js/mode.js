@@ -27,6 +27,8 @@ function setMode(m){
   curMode=m;
   ['Dev','Media','Idle','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
   if((m==='commit'||m==='question')&&typeof closeSkillsModal==='function')closeSkillsModal();
+  if(m!=='idle'&&typeof closeAvPopup==='function')closeAvPopup();
+  if(typeof renderAvBar==='function')renderAvBar();
   if(m==='commit')renderCommit();
   if(m==='question')renderQuestion();
   render();

@@ -35,9 +35,14 @@ function contextSnapshot() {
   const recentProvider = agTs > clTs ? 'antigravity' : 'claude';
   const devProvider = fresh ? ctx.devProvider : null;
   return {
-    app: fresh ? ctx.app : null, devProvider, recentProvider, usageProvider: devProvider || 'claude',
+    app: fresh ? ctx.app : null, windowTitle: fresh ? ctx.windowTitle : null, devProvider, recentProvider, usageProvider: devProvider || 'claude',
     locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
-    media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null, helper: fresh,
+    media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null,
+    mic: fresh && !!ctx.mic, cam: fresh && !!ctx.cam,
+    micMuted: fresh && !!ctx.micMuted, camOff: fresh && !!ctx.camOff,
+    camName: fresh ? ctx.camName : null,
+    devices: fresh ? ctx.devices : { out: [], in: [] },
+    helper: fresh,
     git: gitSnapshot.claude, gitByProvider: gitSnapshot,
     commit: commitStatus, ask, askWaiting,
   };

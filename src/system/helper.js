@@ -10,7 +10,11 @@ const { SCRIPTS_DIR, VOL_CMD_FILE } = require('../config');
 const PROVIDERS = ['claude', 'codex', 'antigravity'];
 const events = new EventEmitter();
 let foregroundOnline = false;
-let ctx = { app: null, devProvider: null, locked: false, idleSec: 0, media: null, vol: null, t: 0 };
+let ctx = {
+  app: null, pid: null, windowTitle: null, devProvider: null, locked: false, idleSec: 0,
+  media: null, vol: null, mic: false, cam: false,
+  micMuted: false, camOff: false, camName: 'Camera', devices: { out: [], in: [] }, t: 0,
+};
 
 function startChild(extraArgs, foregroundOnly) {
   const ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
@@ -28,9 +32,23 @@ function startChild(extraArgs, foregroundOnly) {
         if (foregroundOnly && j.type !== 'foreground') continue;
         if (!foregroundOnly && j.type !== 'metrics') continue;
         const dp = PROVIDERS.includes(j.devProvider) ? j.devProvider : null;
+        const normDevs = (arr) => Array.isArray(arr)
+          ? arr.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string')
+            .map((x) => ({ id: x.id, name: x.name, active: !!x.active }))
+          : [];
         ctx = foregroundOnly
-          ? { ...ctx, app: j.app || null, devProvider: dp, locked: !!j.locked, idleSec: j.idleSec || 0, t: Date.now() }
-          : { ...ctx, idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null, t: Date.now() };
+          ? { ...ctx, app: j.app || null, pid: Number.isInteger(j.pid) && j.pid > 0 ? j.pid : null, windowTitle: j.windowTitle || null, devProvider: dp, locked: !!j.locked, idleSec: j.idleSec || 0, t: Date.now() }
+          : {
+            ...ctx,
+            idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null,
+            mic: !!j.mic, cam: !!j.cam,
+            micMuted: !!j.micMuted, camOff: !!j.camOff,
+            camName: typeof j.camName === 'string' && j.camName ? j.camName : 'Camera',
+            devices: j.devices && typeof j.devices === 'object'
+              ? { out: normDevs(j.devices.out), in: normDevs(j.devices.in) }
+              : ctx.devices,
+            t: Date.now(),
+          };
         events.emit('context', ctx);
       } catch (_) {}
     }
@@ -62,6 +80,21 @@ function sendSeek(body) {
   try { fs.writeFileSync(VOL_CMD_FILE, JSON.stringify({ action: 'seek', pos: body.pos })); return true; } catch (_) { return false; }
 }
 
-const getCtx = () => foregroundOnline ? { ...ctx, t: Date.now() } : ctx;
+// Strict whitelist: mic toggle, cam toggle, or switching default out/in audio endpoint to a known device id.
+function sendDevice(body) {
+  if (!body || typeof body !== 'object') return false;
+  let c = null;
+  if (body.kind === 'mic' && body.action === 'toggle') c = { action: 'mic-mute' };
+  else if (body.kind === 'cam' && body.action === 'toggle') c = { action: 'cam-toggle' };
+  else if ((body.kind === 'out' || body.kind === 'in') && typeof body.id === 'string') {
+    const list = (ctx.devices && ctx.devices[body.kind]) || [];
+    if (list.some((d) => d.id === body.id)) c = { action: 'set-device', id: body.id };
+  }
+  if (!c) return false;
+  try { fs.writeFileSync(VOL_CMD_FILE, JSON.stringify(c)); return true; } catch (_) { return false; }
+}
 
-module.exports = { startHelper, sendVolume, sendSeek, getCtx, onContext: (fn) => events.on('context', fn) };
+const getCtx = () => foregroundOnline ? { ...ctx, t: Date.now() } : ctx;
+const getForegroundPid = () => ctx.pid;
+
+module.exports = { startHelper, sendVolume, sendSeek, sendDevice, getCtx, getForegroundPid, onContext: (fn) => events.on('context', fn) };

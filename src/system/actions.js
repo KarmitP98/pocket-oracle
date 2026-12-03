@@ -21,4 +21,18 @@ function openRelogin() {
   execFile('cmd.exe', ['/c', 'start', 'Claude login', 'cmd', '/k', 'claude', 'auth', 'login'], { windowsHide: true }, () => {});
 }
 
-module.exports = { openTaskMgr, mediaKey, openRelogin };
+const PROTECTED_APPS = new Set([
+  'explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'svchost', 'smss', 'services',
+  'lockapp', 'logonui', 'searchhost', 'shellexperiencehost', 'startmenuexperiencehost',
+  'system', 'idle', 'applicationframehost',
+]);
+
+function endProcess(pid, app) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return { ok: false, code: 409 };
+  const name = String(app || '').trim().toLowerCase().replace(/\.exe$/, '');
+  if (!name || PROTECTED_APPS.has(name)) return { ok: false, code: 403 };
+  execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 8000 }, () => {});
+  return { ok: true, code: 204 };
+}
+
+module.exports = { openTaskMgr, mediaKey, openRelogin, endProcess };

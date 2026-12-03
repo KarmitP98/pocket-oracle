@@ -14,7 +14,7 @@ body{background:radial-gradient(130% 80% at 20% 0%,#14141c 0%,#07070a 55%,#000 1
 @keyframes pop{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 #vDev{grid-template-rows:auto 1fr}
 #vMedia{grid-template-rows:auto auto 1fr auto}
-#vIdle{grid-template-rows:auto 1fr auto}
+#vIdle{grid-template-rows:auto 1fr auto auto}
 .rot{display:none;position:fixed;inset:0;z-index:50;background:#000;color:#8c897e;align-items:center;justify-content:center;font-size:5vmin;text-align:center;padding:8vmin}
 @media (orientation:landscape){.rot{display:flex}.wrap,.modal,.toast{display:none!important}}
 .card{border-radius:4vmin;border:1px solid #20202a;background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%);

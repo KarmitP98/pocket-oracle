@@ -15,6 +15,10 @@
 </head><body>
 <div class="rot">Rotate the phone to portrait</div>
 <div class="wrap" id="g">
+  <div class="avind" id="avInd" role="group" aria-label="Audio controls" hidden>
+    <button class="avbtn" id="avSpk" type="button" aria-label="Toggle speaker mute"><svg viewBox="0 0 24 24" id="avSpkIco"></svg><span class="avtxt" id="avSpkTxt">Speaker</span></button>
+    <button class="avbtn" id="avMic" type="button" aria-label="Toggle microphone mute"><span class="dot bad" id="avMicDot" hidden></span><svg viewBox="0 0 24 24" id="avMicIco"></svg><span class="avtxt" id="avMicTxt" hidden></span></button>
+  </div>
 
   <!-- DEV: header, 1x3 usage rows (Antigravity, Codex, Claude) -->
   <div class="view" id="vDev">
@@ -110,6 +114,13 @@
       <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
     </div>
     <div class="icenter"><div class="bigclock" id="iClk">--:--</div><div class="idate" id="iDate"></div></div>
+    <div class="card ifocus" id="iFocus">
+      <div class="ifocus-txt">
+        <div class="ititle" id="iApp">&nbsp;</div>
+        <div class="isub" id="iWin">&nbsp;</div>
+      </div>
+      <button class="ikill" id="iKill" type="button" aria-label="End active process on laptop" hidden>End Process</button>
+    </div>
     <div class="tiles">
       <div class="card t lap"><div class="hd"><b>Battery</b></div><div class="num" id="nB">--</div><div class="sub" id="bNote">&nbsp;</div></div>
       <div class="card t cpu tap" id="tC" aria-label="CPU. Open Task Manager on the laptop"><div class="hd"><b>CPU</b><i>↗</i></div><div class="num" id="nC">--</div><div class="sub" id="cNote">&nbsp;</div></div>
@@ -153,7 +164,25 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<div class="modal" id="mDet"><div class="panel">
+<div class="avdrop" id="avDrop" role="dialog" aria-modal="true" aria-label="Select audio devices">
+  <div class="card avpop" id="avPop">
+    <div class="avsec"><h4>Output device</h4><div class="avlist" id="avOutList"></div></div>
+    <div class="avsec"><h4>Input device</h4><div class="avlist" id="avInList"></div></div>
+  </div>
+</div>
+<div class="modal" id="mKill" role="dialog" aria-modal="true" aria-label="Confirm end process"><div class="panel kpanel">
+  <div class="ph"><span class="t">End process?</span><button class="x" id="kCancelTop" type="button">Cancel</button></div>
+  <div class="pb">
+    <div class="sec kinfo">
+      <div class="ititle" id="kApp">&nbsp;</div>
+      <div class="isub" id="kWin">&nbsp;</div>
+      <div class="small">Force-terminates this process tree on your laptop. Unsaved work may be lost.</div>
+    </div>
+    <div class="cmfoot">
+      <button class="kconfirm" id="kConfirm" type="button">End Process</button>
+      <button class="skback" id="kCancel" type="button">Cancel</button>
+    </div>
+  </div></div></div><div class="modal" id="mDet"><div class="panel">
   <div class="ph"><span class="t" id="detTitle">Details</span><button class="x">Close</button></div>
   <div class="pb">
     <div class="sec"><h3 id="detModH">Weekly by model</h3><div id="detModels"></div></div>

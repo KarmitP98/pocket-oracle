@@ -28,3 +28,33 @@
 .dot.stale{background:#f5b942;box-shadow:0 0 1.4vmin #f5b942}
 .dot.bad{background:#ff5d5d;box-shadow:0 0 1.4vmin #ff5d5d}
 @keyframes beat{50%{box-shadow:0 0 .4vmin #3fb950}}
+.avind{position:fixed;top:calc(3.5vmin + env(safe-area-inset-top,0px) + 19.6vmin);right:calc(3.5vmin + env(safe-area-inset-right,0px));
+       display:flex;flex-direction:column;align-items:flex-end;gap:1.4vmin;max-width:calc(100vw - 7vmin);z-index:6}
+.avind[hidden]{display:none}
+.avbtn{display:inline-flex;align-items:center;gap:1vmin;padding:1.2vmin 2.4vmin;border:1px solid #34343f;border-radius:99px;
+       background:linear-gradient(180deg,#26262e,#16161b);box-shadow:0 .6vmin 2vmin rgba(0,0,0,.6);
+       font:inherit;font-size:3.1vmin;font-weight:700;color:#ece9df;cursor:pointer;-webkit-tap-highlight-color:transparent;min-width:0;white-space:nowrap;
+       transition:gap .22s ease}
+.avbtn:active{background:linear-gradient(180deg,#16161b,#26262e)}
+.avbtn svg{width:4vmin;height:4vmin;fill:#ece9df;flex-shrink:0}
+.avbtn .avtxt{max-width:24vmin;opacity:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:max-width .22s ease,opacity .18s ease}
+.avbtn .avtxt[hidden],.avbtn .dot[hidden]{display:none}
+.avbtn .dot{width:1.8vmin;height:1.8vmin;margin-right:.2vmin;flex-shrink:0;animation:beat 1.6s ease-in-out infinite}
+.avbtn.off svg{fill:#6c6a62}
+.avbtn.live{background:rgba(255,93,93,.16);color:#ece9df}
+.avbtn.muted svg{fill:#ff6b6b}
+.avbtn.muted .avtxt{color:#8c897e;text-decoration:line-through}
+#avSpk.muted{gap:0}
+#avSpk.muted .avtxt{max-width:0;opacity:0}
+.avdrop{position:fixed;inset:0;z-index:15;display:none;background:rgba(0,0,0,.45)}
+.avdrop.on{display:block}
+.avpop{position:fixed;top:calc(3.5vmin + env(safe-area-inset-top,0px) + 33.5vmin);right:calc(3.5vmin + env(safe-area-inset-right,0px));
+       width:min(82vmin,calc(100vw - 7vmin));max-height:60vh;overflow:auto;padding:2.8vmin 3.4vmin;background:#14141c;border-color:#34343f;
+       display:flex;flex-direction:column;gap:2.2vmin}
+.avsec h4{font-size:3.1vmin;letter-spacing:.3vmin;text-transform:uppercase;color:#b3b0a4;margin-bottom:1vmin}
+.avlist{display:flex;flex-direction:column;gap:.6vmin}
+.avopt{width:100%;display:flex;align-items:center;justify-content:space-between;gap:2vmin;padding:1.8vmin 2.2vmin;border-radius:2.4vmin;
+       border:1px solid transparent;background:transparent;font:inherit;font-size:3.6vmin;font-weight:600;color:#ece9df;text-align:left;cursor:pointer}
+.avopt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avopt.on{border-color:#6fd0ff;color:#6fd0ff;background:rgba(111,208,255,.08)}
+.avopt:active{background:rgba(255,255,255,.08)}
