@@ -38,6 +38,8 @@
       background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);animation:shine 4s ease-in-out infinite}
 .um .sub{margin-left:auto;font-size:3.2vmin;color:#8c897e;line-height:1.2;text-align:right;white-space:nowrap}
 .um .sub.eta{color:#f5b942;font-weight:700}
+.um .sub.with-reset{white-space:normal}
+.um .sub .quota-reset{display:inline-block;margin-inline-start:.35em;color:#8c897e;font-weight:400;white-space:nowrap}
 .um .sub.bad{color:#ff6b6b;font-weight:700}
 .track{position:relative;border-radius:99px;overflow:hidden;background:
          linear-gradient(90deg,transparent calc(25% - 1px),rgba(255,255,255,.07) 25%,transparent calc(25% + 1px),
