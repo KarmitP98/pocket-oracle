@@ -40,6 +40,7 @@ if(DEMO){
           {label:'PostgreSQL',description:'Relational, strong consistency'},{label:'SQLite',description:'Embedded, zero setup'},{label:'MongoDB',description:'Document store'}]}]};
         if(Q.has('multi'))body.ask.questions.push({question:'Which sections should the report include?',header:'Sections',multiSelect:true,options:[
           {label:'Summary',description:'One-paragraph overview'},{label:'Charts',description:''},{label:'Raw data',description:'Full tables'}]});}
+      if(body.ask)body.ask.provider=dp; // which AI raised the ask: changes only the wording
       if(Q.get('mode')==='commit')body.commit=Q.has('done')
         ?{active:false,done:true,since:now,provider:dp,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
         :{active:true,done:false,since:now,provider:dp,action:'pr',step:'Committing'};}

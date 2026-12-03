@@ -1,6 +1,7 @@
 // Installs (or removes) Antigravity telemetry hooks for Pocket Oracle:
 //   1. Antigravity CLI statusLine (~/.gemini/antigravity-cli/settings.json) -> agy-status-hook.js (live quota + context)
 //   2. Global Antigravity hooks (~/.gemini/config/hooks.json) -> agy-activity-hook.js (live project/git/model across App, CLI, IDE)
+//   3. Global Antigravity PreToolUse hook (same file)     -> agy-ask-hook.js (ask_question + run_command mirrored to the phone)
 //
 // Usage:
 //   node installers/install-agy-hooks.js              install/refresh hooks (additive, preserves existing settings/hooks)
@@ -16,12 +17,16 @@ const CLI_SETTINGS = path.join(GEMINI_DIR, 'antigravity-cli', 'settings.json');
 const GLOBAL_HOOKS = path.join(GEMINI_DIR, 'config', 'hooks.json');
 const STATUS_HOOK = path.join(__dirname, '..', 'hooks', 'agy-status-hook.js').replace(/\\/g, '/');
 const ACTIVITY_HOOK = path.join(__dirname, '..', 'hooks', 'agy-activity-hook.js').replace(/\\/g, '/');
+const ASK_HOOK = path.join(__dirname, '..', 'hooks', 'agy-ask-hook.js').replace(/\\/g, '/');
 const HOOK_KEY = 'pocket-oracle-activity';
+const ASK_KEY = 'pocket-oracle-ask';
+const ASK_MATCHER = '^(ask_question|run_command)$';
 
 const uninstall = process.argv.includes('--uninstall');
 const force = process.argv.includes('--force');
 const isStatusMine = (cmd) => /agy-status-hook\.js/.test(String(cmd || ''));
 const isActivityMine = (cmd) => /agy-activity-hook\.js/.test(String(cmd || ''));
+const isAskMine = (cmd) => /agy-ask-hook\.js/.test(String(cmd || ''));
 
 function readJsonOrEmpty(file, label) {
   if (!fs.existsSync(file)) return { exists: false, data: {} };
@@ -89,9 +94,11 @@ function writeJson(file, obj) {
       return;
     }
     let changed = false;
-    if (Object.prototype.hasOwnProperty.call(h, HOOK_KEY)) {
-      delete h[HOOK_KEY];
-      changed = true;
+    for (const key of [HOOK_KEY, ASK_KEY]) {
+      if (Object.prototype.hasOwnProperty.call(h, key)) {
+        delete h[key];
+        changed = true;
+      }
     }
     for (const [k, def] of Object.entries(h)) {
       if (!def || typeof def !== 'object') continue;
@@ -102,6 +109,15 @@ function writeJson(file, obj) {
           changed = true;
           if (kept.length) def[ev] = kept; else delete def[ev];
         }
+      }
+      if (Array.isArray(def.PreToolUse)) { // matcher groups: { matcher, hooks: [...] }
+        const groups = [];
+        for (const g of def.PreToolUse) {
+          const hs = g && Array.isArray(g.hooks) ? g.hooks.filter((x) => !isAskMine(x && x.command)) : null;
+          if (hs && hs.length !== g.hooks.length) { changed = true; if (hs.length) groups.push(Object.assign({}, g, { hooks: hs })); }
+          else groups.push(g);
+        }
+        if (groups.length) def.PreToolUse = groups; else delete def.PreToolUse;
       }
       if (Object.keys(def).filter((x) => x !== 'enabled').length === 0) delete h[k];
     }
@@ -122,6 +138,10 @@ function writeJson(file, obj) {
     PostInvocation: [Object.assign({}, handler)],
     Stop: [Object.assign({}, handler)],
   };
+  // Ask sync: questions + command approvals to the phone. Holds while the phone answers; the hook gives up at 90s.
+  h[ASK_KEY] = {
+    PreToolUse: [{ matcher: ASK_MATCHER, hooks: [{ type: 'command', command: 'node "' + ASK_HOOK + '"', timeout: 120 }] }],
+  };
   writeJson(GLOBAL_HOOKS, h);
-  console.log('Installed global activity hooks in ' + GLOBAL_HOOKS);
+  console.log('Installed global activity + ask hooks in ' + GLOBAL_HOOKS);
 })();

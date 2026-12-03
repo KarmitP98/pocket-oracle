@@ -112,12 +112,12 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 - `POST /agy-status`, `POST /agy-activity` — Antigravity telemetry ingestion
   (gated on `X-Panel: 1`, called by `hooks/agy-status-hook.js` and `hooks/agy-activity-hook.js`)
 - `POST /question` + `POST /permission` (both held open), `POST /answer`,
-  `POST /decide`, `POST /question-clear` — Claude ask sync, see below. `/context`
-  carries the oldest pending `ask` (`kind` question|permission) and `askWaiting`.
+  `POST /decide`, `POST /question-clear` — ask sync for Claude, Codex and Antigravity, see below. `/context`
+  carries the oldest pending `ask` (`kind` question|permission, `provider` claude|codex|antigravity) and `askWaiting`.
 
 ### Key data pipelines
 
-- **Ask sync** (`hooks/question-hook.js`, `src/asks/queue.js`): GLOBAL Claude Code hooks
+- **Ask sync** (`hooks/question-hook.js`, `hooks/codex-ask-hook.js`, `hooks/agy-ask-hook.js`, `src/asks/queue.js`): GLOBAL Claude Code hooks
   (installed by `node installers/install-question-hook.js` into `~/.claude/settings.json`)
   mirror Claude's asks, from any repo/terminal/IDE/desktop app, to the phone's
   top-priority takeover screen. FIFO queue (cap 8, oldest first, "n waiting"); a
@@ -143,6 +143,21 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
     the normal laptop UI is all that's left. Orphaned hooks (claude killed mid-wait)
     linger until that window ends. The hook path is absolute, so re-run the installer
     if the checkout moves.
+  - *Codex and Antigravity* use the same queue, endpoints and phone screen; each hook sends
+    `provider`, which only changes the wording ("Codex asks", "Allow Antigravity to use ...").
+    Shared plumbing lives in `hooks/ask-client.js`. Neither AI lets a hook inject a tool
+    result, so a phone ANSWER to a question is returned as a PreToolUse DENY whose reason
+    carries the user's choices (the model reads it in place of the tool result).
+    - Codex (`hooks/codex-ask-hook.js`, `node installers/install-codex-ask-hook.js` into
+      `~/.codex/hooks.json`; run `/hooks` in Codex once to trust them): `pre`/`post` on
+      `request_user_input`, `perm` on PermissionRequest. Codex accepts only allow/deny
+      there (`updatedPermissions` fails closed), so the phone offers just Yes / No.
+    - Antigravity (`hooks/agy-ask-hook.js`, PreToolUse group `pocket-oracle-ask` added by
+      `install-agy-hooks.js` to `~/.gemini/config/hooks.json`): `ask_question` (its
+      `args.questions` is a JSON string; the answer goes back as `A1: <label>`) and
+      `run_command`. Antigravity has no permission event, so EVERY `run_command` waits for
+      the phone; Yes = `auto_approve` (still honors user deny rules), No = `deny`, anything
+      else = `allow` (Antigravity's normal policy / laptop prompt). Always prints a decision.
 - **Usage** (`src/providers/claude.js` `poll`): GETs undocumented `/api/oauth/usage` with the Claude Code
   OAuth token. Token comes from `CLAUDE_CODE_OAUTH_TOKEN` env or
   `~/.claude/.credentials.json` (`claudeAiOauth.accessToken`). Never refreshes,
@@ -193,7 +208,7 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 - **No build step.** `public/` is served verbatim from a fixed allowlist; plain
   `<link>`/`<script src>` (no ES modules) so demo mode (`?demo=1`) keeps working
   without a server, including from `file://`. One concern per file, server and UI alike.
-- Moving `hooks/` changes the absolute hook paths: re-run both installers afterwards.
+- Moving `hooks/` changes the absolute hook paths: re-run all three installers (`install-question-hook.js`, `install-codex-ask-hook.js`, `install-agy-hooks.js`) afterwards.
 - Runtime files `.last-usage.json`, `.last-agy-usage.json`, and `.vol-cmd.json` are gitignored state, not
   config. `mockups/` is old landscape design exploration, also gitignored.
 

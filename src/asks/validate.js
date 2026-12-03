@@ -1,5 +1,9 @@
 'use strict';
-// Validation for Claude asks mirrored to the phone. The phone can only ever pick from what Claude offered.
+// Validation for AI asks (Claude, Codex, Antigravity) mirrored to the phone. The phone can only ever pick from what the AI offered.
+
+const PROVIDERS = ['claude', 'codex', 'antigravity'];
+// Which AI raised the ask. Display only (header wording); unknown values fall back to Claude.
+const normalizeProvider = (v) => (PROVIDERS.includes(v) ? v : 'claude');
 
 // Accept only the AskUserQuestion shape; keep just what the phone needs. Question text and labels are
 // returned verbatim as answer keys/values, so they are rejected (never truncated) when oversized.
@@ -8,7 +12,7 @@ function normalizeQuestions(raw) {
   const out = [];
   for (const q of raw) {
     if (!q || typeof q.question !== 'string' || !q.question || q.question.length > 1000) return null;
-    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) return null;
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return null;
     const options = [];
     for (const o of q.options) {
       if (!o || typeof o.label !== 'string' || !o.label || o.label.length > 300) return null;
@@ -53,4 +57,4 @@ function normalizePermission(b) {
   return { tool: b.tool, detail: str(b.detail, 4000), where: str(b.where, 80), options };
 }
 
-module.exports = { normalizeQuestions, validateAnswers, normalizePermission };
+module.exports = { normalizeQuestions, validateAnswers, normalizePermission, normalizeProvider };

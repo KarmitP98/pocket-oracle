@@ -36,8 +36,8 @@ const find = (pred) => pending.find(pred);
 // What the phone may see: never the held response, never internal fields.
 function publicAsk(it) {
   return it.kind === 'question'
-    ? { id: it.id, kind: 'question', questions: it.questions }
-    : { id: it.id, kind: 'permission', tool: it.tool, detail: it.detail, where: it.where, options: it.options };
+    ? { id: it.id, kind: 'question', provider: it.provider, questions: it.questions }
+    : { id: it.id, kind: 'permission', provider: it.provider, tool: it.tool, detail: it.detail, where: it.where, options: it.options };
 }
 
 // Oldest ask for the phone plus how many more wait behind it.

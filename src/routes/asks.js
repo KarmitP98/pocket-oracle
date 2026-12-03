@@ -1,9 +1,9 @@
 'use strict';
-// Claude ask sync. /question and /permission come from the global hooks and are HELD open until the phone
-// answers (/answer, /decide), the laptop answers first (/question-clear, or the hook dies), or they expire.
-// Any non-200 tells the hook to fall open.
+// Ask sync for Claude, Codex and Antigravity. /question and /permission come from each AI's global hooks and are
+// HELD open until the phone answers (/answer, /decide), the laptop answers first (/question-clear, or the hook
+// dies), or they expire. Any non-200 tells the hook to fall open. `provider` only changes the phone's wording.
 const { sendStatus, readJsonBody } = require('../http-util');
-const { normalizeQuestions, validateAnswers, normalizePermission } = require('../asks/validate');
+const { normalizeQuestions, validateAnswers, normalizePermission, normalizeProvider } = require('../asks/validate');
 const queue = require('../asks/queue');
 
 function question(req, res) {
@@ -12,7 +12,7 @@ function question(req, res) {
     if (!questions) { sendStatus(res, 400); return; }
     queue.expire();
     if (!queue.canAccept(b.id)) { sendStatus(res, 409); return; }
-    queue.hold({ id: b.id, kind: 'question', questions, since: Date.now(), res }, res);
+    queue.hold({ id: b.id, kind: 'question', provider: normalizeProvider(b.provider), questions, since: Date.now(), res }, res);
   });
 }
 
@@ -22,7 +22,7 @@ function permission(req, res) {
     if (!perm) { sendStatus(res, 400); return; }
     queue.expire();
     if (!queue.canAccept(b.id)) { sendStatus(res, 409); return; }
-    queue.hold(Object.assign({ id: b.id, kind: 'permission', since: Date.now(), res }, perm), res);
+    queue.hold(Object.assign({ id: b.id, kind: 'permission', provider: normalizeProvider(b.provider), since: Date.now(), res }, perm), res);
   });
 }
 
