@@ -2,17 +2,25 @@
 var curMode=null;
 function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle')?p:null}
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
+var DEV_APPS={claude:1,codex:1,antigravity:1,agy:1};
+function isDevFocus(c){
+  if(!c)return false;
+  if(typeof validProvider==='function'&&validProvider(c.devProvider))return true;
+  var a=(c.app||'').toLowerCase();
+  return !!DEV_APPS[a];
+}
 function candidate(c){
   if(typeof isLiveCommit==='function'&&isLiveCommit(c))return 'commit'; // live easy-commit takes over
-  if(!c||!c.helper)return 'dev';
+  if(!c||!c.helper)return 'idle';
   if(c.locked||c.idleSec>=IDLE_SEC)return 'idle';
   var a=(c.app||'').toLowerCase();
   if(MEDIA_APPS[a])return 'media';
-  if(BROWSERS[a]&&c.media){
+  if(isDevFocus(c))return 'dev';
+  if(c.media){
     if(c.media.status==='Playing')return 'media';
-    if(curMode==='media'&&pausedSince!==null&&Date.now()-pausedSince<PAUSE_HOLD_MS)return 'media';
+    if(BROWSERS[a]&&curMode==='media'&&pausedSince!==null&&Date.now()-pausedSince<PAUSE_HOLD_MS)return 'media';
   }
-  return 'dev';
+  return 'idle';
 }
 function setMode(m){
   if(m===curMode)return;

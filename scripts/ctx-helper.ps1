@@ -140,7 +140,7 @@ $termHosts = @('windowsterminal', 'wt', 'cmd', 'powershell', 'pwsh', 'conhost', 
 $DEV_REFRESH_MS = 10000
 $script:cimPid = -1; $script:cimAt = 0; $script:cimProv = $null
 
-function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
+function Get-DirectDevProvider($fgHwnd, $fgProc) {
   if (-not $fgProc) { return $null }
   $fgApp = $fgProc.ProcessName
   if (-not $fgApp) { return $null }
@@ -155,6 +155,14 @@ function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
       'Pocket Oracle Antigravity' { return 'antigravity' }
     }
   }
+  return $null
+}
+
+function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
+  $direct = Get-DirectDevProvider $fgHwnd $fgProc
+  if ($direct) { return $direct }
+  if (-not $fgProc -or -not $fgProc.ProcessName) { return $null }
+  $la = $fgProc.ProcessName.ToLowerInvariant()
   if ($termHosts -notcontains $la) { return $null }
   # Generic terminal/editor: this is the only path that enumerates the process table. Serve a cached
   # result for the same foreground pid until DEV_REFRESH_MS elapses, so the scan runs at most once per
@@ -191,12 +199,9 @@ function Get-DevProvider($fgHwnd, $fgPid, $fgProc) {
         $cur = $nxt
       }
     }
-    $count = ([int]$hasAgy) + ([int]$hasClaude) + ([int]$hasCodex)
-    if ($count -eq 1) {
-      if ($hasAgy) { $script:cimProv = 'antigravity' }
-      elseif ($hasCodex) { $script:cimProv = 'codex' }
-      elseif ($hasClaude) { $script:cimProv = 'claude' }
-    }
+    if ($hasAgy) { $script:cimProv = 'antigravity' }
+    elseif ($hasCodex) { $script:cimProv = 'codex' }
+    elseif ($hasClaude) { $script:cimProv = 'claude' }
   } catch {}
   return $script:cimProv
 }
@@ -210,9 +215,12 @@ function PublishForeground {
     try { $proc = Get-Process -Id $procId -ErrorAction Stop; $app = $proc.ProcessName } catch {}
     if ($app -eq 'LockApp' -or $app -eq 'LogonUI') { $locked = $true }
   }
-  $o = @{ type = 'foreground'; app = $app; devProvider = $null; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000) }
-  [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 3))
   if ($proc -and -not $locked) {
+    $devProvider = Get-DirectDevProvider $fg $proc
+  }
+  $o = @{ type = 'foreground'; app = $app; devProvider = $devProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000) }
+  [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 3))
+  if ($proc -and -not $locked -and -not $devProvider) {
     $devProvider = Get-DevProvider $fg ([int]$procId) $proc
     if ($devProvider) {
       $o.devProvider = $devProvider
