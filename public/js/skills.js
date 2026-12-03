@@ -96,6 +96,7 @@ function loadSkills(){
 }
 function runSkill(action){
   var prov=skillsModalProv||'claude';
+  if(typeof dismissedCommitId!=='undefined')dismissedCommitId=null;
   if(DEMO){toast('(demo) would run easy-commit '+action+' via '+(PROVIDERS[prov]||prov));closeSkillsModal();return}
   closeSkillsModal();
   fetch('/run-skill',{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify({action:action,provider:prov})})

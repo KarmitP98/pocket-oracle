@@ -263,7 +263,7 @@ function readCommitStatus() {
   if (!commitRun.done && Number.isInteger(commitRun.pid) && !pidAlive(commitRun.pid) && Date.now() - commitRun.since > 15000) commitRun.done = true;
   // Never found a transcript for this run after 3 minutes: stop claiming "Starting…" and let the user dismiss it.
   if (!commitRun.done && !commitRun.file && Date.now() - commitRun.since > 180000) { commitRun.done = true; commitRun.summary = commitRun.summary || 'Could not track this run; check the laptop terminal.'; }
-  return { active: !commitRun.done, done: commitRun.done, provider: commitRun.provider, action: commitRun.action, step: commitRun.step, summary: commitRun.summary };
+  return { active: !commitRun.done, done: commitRun.done, since: commitRun.since, provider: commitRun.provider, action: commitRun.action, step: commitRun.step, summary: commitRun.summary };
 }
 
 // Kill the launched window and best-effort bring back the app that was in front at launch.

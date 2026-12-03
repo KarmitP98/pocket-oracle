@@ -28,6 +28,9 @@
 .skillbtn:active{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 60%);transform:scale(.99)}
 .skback{flex:0 0 auto;width:100%;border-radius:3vmin;border:1px solid #20202a;background:transparent;font:inherit;font-size:4.4vmin;color:#8c897e;padding:2.2vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .skback:active{background:rgba(255,255,255,.06)}
+#vCommit{grid-template-rows:auto 1fr auto}
+.cmfoot{display:flex;flex-direction:column;gap:2vmin}
+.cmfoot .skillbtn{flex:0 0 auto;padding:3vmin 5vmin}
 @keyframes cmspin{to{transform:rotate(360deg)}}
 #cmSpin{display:inline-block;animation:cmspin 1s linear infinite;color:#f5b942;font-size:3.2vmin}
 #vCommit.done #cmSpin{display:none}

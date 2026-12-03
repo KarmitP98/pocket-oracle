@@ -3,7 +3,7 @@ var curMode=null;
 function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle')?p:null}
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
 function candidate(c){
-  if(c&&c.commit&&(c.commit.active||c.commit.done))return 'commit'; // live easy-commit takes over
+  if(typeof isLiveCommit==='function'&&isLiveCommit(c))return 'commit'; // live easy-commit takes over
   if(!c||!c.helper)return 'dev';
   if(c.locked||c.idleSec>=IDLE_SEC)return 'idle';
   var a=(c.app||'').toLowerCase();
@@ -56,8 +56,7 @@ function togglePin(){
 }
 function decideMode(){
   if(ctx&&ctx.ask){setMode('question');return} // a laptop Claude question/permission ask overrides everything, even a live commit
-  var cc=ctx&&ctx.commit&&(ctx.commit.active||ctx.commit.done);
-  if(cc){setMode('commit');return} // a live commit overrides everything, even a pinned screen
+  if(typeof isLiveCommit==='function'&&isLiveCommit(ctx)){setMode('commit');return} // a live commit overrides everything, even a pinned screen
   var pin=pinned();
   if(pin){setMode(pin);syncPinUI();return}
   var c=candidate(ctx);

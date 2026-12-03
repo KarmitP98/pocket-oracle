@@ -36,8 +36,8 @@ if(DEMO){
         if(Q.has('multi'))body.ask.questions.push({question:'Which sections should the report include?',header:'Sections',multiSelect:true,options:[
           {label:'Summary',description:'One-paragraph overview'},{label:'Charts',description:''},{label:'Raw data',description:'Full tables'}]});}
       if(Q.get('mode')==='commit')body.commit=Q.has('done')
-        ?{active:false,done:true,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
-        :{active:true,done:false,action:'pr',step:'Committing'};}
+        ?{active:false,done:true,since:now,provider:dp,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
+        :{active:true,done:false,since:now,provider:dp,action:'pr',step:'Committing'};}
     else if(/\/laptop/.test(u))body={cpu:12,mem:{total:34359738368,free:15032385536},uptime:3*86400+7200,battery:{pct:87,charging:true}};
     else if(/\/skills/.test(u)){
       var skip=(Q.get('noskills')||'').split(',').reduce(function(m,k){if(k)m[k.trim()]=1;return m},{});
