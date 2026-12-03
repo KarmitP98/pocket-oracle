@@ -4,32 +4,15 @@
 //   node question-hook.js perm   PermissionRequest (matcher *): allow / allow-for-session / deny from the phone
 // FAILS OPEN: any problem (server down, bad payload, timeout, laptop answered first) prints nothing and
 // exits 0, so Claude shows its normal laptop card/dialog. Zero deps; talks to the loopback panel server only.
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+// WAIT_MS: how long the phone gets to answer. In a terminal `claude` the laptop QUESTION card is hidden while this hook
+// runs, so after the window we fall open and the normal laptop card shows (the phone screen clears when we hang up).
+const { WAIT_MS, postJson, readStdinJson } = require('./ask-client');
 
-const PORT = parseInt(process.env.PORT, 10) || 8080;
-// How long the phone gets to answer. In a terminal `claude` the laptop QUESTION card is hidden while this hook runs, so
-// after the window we fall open and the normal laptop card shows (the phone screen clears when we hang up).
-const WAIT_MS = (Number(process.env.QUESTION_PHONE_WAIT_S) > 0 ? Number(process.env.QUESTION_PHONE_WAIT_S) : 90) * 1000;
 const mode = process.argv[2] === 'post' ? 'post' : process.argv[2] === 'perm' ? 'perm' : 'pre';
-
-function postJson(urlPath, obj, timeoutMs, cb) {
-  const data = JSON.stringify(obj);
-  const req = http.request({
-    host: '127.0.0.1', port: PORT, path: urlPath, method: 'POST', timeout: timeoutMs,
-    headers: { 'X-Panel': '1', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
-  }, (res) => {
-    let b = '';
-    res.on('data', (c) => { b += c; });
-    res.on('end', () => cb(res.statusCode, b));
-    res.on('error', () => cb(0, ''));
-  });
-  req.on('timeout', () => { req.destroy(); });
-  req.on('error', () => cb(0, ''));
-  req.end(data);
-}
+const PROVIDER = 'claude';
 
 // ---- permission requests ----
 function describe(tool, input) {
@@ -98,11 +81,7 @@ function watchResolved(transcriptPath, tool, input, startedMs, onResolved) {
   }, 700);
 }
 
-let raw = '';
-process.stdin.on('data', (d) => { raw += d; });
-process.stdin.on('end', () => {
-  let j = null;
-  try { j = JSON.parse(raw); } catch (_) {}
+readStdinJson((j) => {
   if (!j) return process.exit(0);
 
   if (mode === 'perm') {
@@ -111,7 +90,7 @@ process.stdin.on('end', () => {
     const opts = buildOptions(j.permission_suggestions, j.tool_name);
     const id = String(j.session_id || '') + ':perm:' + crypto.randomUUID(); // this event carries no tool_use_id
     const body = {
-      id, tool: j.tool_name, detail: describe(j.tool_name, j.tool_input),
+      id, provider: PROVIDER, tool: j.tool_name, detail: describe(j.tool_name, j.tool_input),
       where: j.cwd ? path.basename(String(j.cwd)) : '', options: opts.map((o) => ({ label: o.label, tone: o.tone })),
     };
     watchResolved(j.transcript_path, j.tool_name, j.tool_input, Date.now(), () => process.exit(0)); // laptop answered first: hang up
@@ -136,7 +115,7 @@ process.stdin.on('end', () => {
 
   const questions = j.tool_input && j.tool_input.questions;
   if (!Array.isArray(questions)) return process.exit(0);
-  postJson('/question', { id, questions }, WAIT_MS, (status, body) => {
+  postJson('/question', { id, provider: PROVIDER, questions }, WAIT_MS, (status, body) => {
     if (status !== 200) return process.exit(0); // 204 cleared/expired, 400/409 rejected, 0 unreachable
     let answers = null;
     try { answers = JSON.parse(body).answers; } catch (_) {}
