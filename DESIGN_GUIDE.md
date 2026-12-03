@@ -134,16 +134,16 @@ new wrapper class) **before** using it.
 | Role | Size | Example |
 |---|---|---|
 | Idle hero clock | `25vmin` | `.bigclock` |
-| Media now-playing number | `17vmin` | `.nowp .num` |
+| Media now-playing number | `12vmin` | `.nowp .num` |
 | Laptop tile number | `13vmin` | `.t .num` |
 | Header clock | `12vmin` | `.clock` |
 | Ring center / big % | `8.2–11.5vmin` | `.rn .num` |
-| Section title (screen) | `8vmin` | `.mtitle` |
+| Section title (screen) | `5.5vmin` | `.mtitle` |
 | Headline % number | `9vmin` | `.q b` |
 | Question prompt | `5.6vmin` | `.qtext` |
 | Option / button label | `5–6vmin` | `.sklabel` |
-| Primary label | `4–4.6vmin` | `.label` |
-| Body / sub / caption | `3.4–4vmin` | `.sub`, `.q`, `.msub` |
+| Primary label | `4–4.6vmin` | `.label`, `.ititle` |
+| Body / sub / caption | `3.4–4vmin` | `.sub`, `.q`, `.msub`, `.isub` |
 | Chip / smallest | `3.2vmin` | `.qchip` |
 
 Headline numbers use the **gradient-number** treatment (§6.1), not flat color.
@@ -214,9 +214,44 @@ adds the white `.sknob` (same look as the volume `.vknob`), and extends the touc
 `2.4vmin` of vertical padding (cancelled by a negative margin so layout is unchanged). It is
 `touch-action:none` and uses pointer events: drag or tap to scrub, the laptop is told once on
 release (`POST /seek`). `.seek.drag` kills the fill's width transition so the bar follows the
-finger. Two `.vb.sb` round buttons (`-10` / `+10`, `11vmin`) flank the "time left" caption.
+finger. Two `.vb.sb` round buttons (`-10` / `+10`, `11vmin`) flank the centered elapsed time above the progress bar, with the "time left" caption centered beneath.
 `role="slider"` + `aria-value*` on `.seek`, `aria-label` on the buttons. Hidden/disabled
 (`.empty` / `.nopos`) when the source reports no length or no position.
+
+### 6.9 Header navigation — `.hdr` + `.navchev` + `.navbtn.pin`
+Shared across Dev, Media, and Idle (`min-height:18vmin`, `.card.hdr` glass bar). Left/right
+`.navchev` buttons (`10vmin × 11vmin`, `border-radius:3vmin`, button chrome, `7.5vmin`
+`‹` / `›`) step between screens; `.navbtn.pin` (`border-radius:99px`, `1px solid #34343f`,
+button chrome, `3.2vmin` uppercase) pins the current screen (`#6fd0ff` border & text when
+`.pinned`).
+
+### 6.10 Skills pill — `.skpill`
+Per-provider pill button in each Dev card header (`.uhd`): `border-radius:99px`,
+`1px solid #34343f`, button chrome, `min-height:7.4vmin`, `padding:1.5vmin 3.4vmin`,
+`font-size:3.8vmin`, `#6fd0ff` text, with a `::before` `inset:-1.6vmin` hit-area extension.
+Hidden when that AI tool has 0 installed skills; tapping opens the `#mSkills` modal.
+
+### 6.11 Action & back buttons — `.skillbtn` + `.skback`
+Full-width glass action buttons used inside `#mSkills` (`#skActions`) and `#vCommit`
+(`.cmfoot`): `.skillbtn` (`border-radius:4vmin`, `1px solid #20202a`, `.card` fill &
+shadow, `.sklabel` `5.2vmin` `#f2efe4` + `.skdesc` `3.4vmin` `#8c897e`) and `.skback`
+(`border-radius:3vmin`, `1px solid #20202a`, transparent fill, `4.4vmin` `#8c897e` — e.g.
+`‹ Back to Skills`, `‹ Back to Dev`).
+
+### 6.12 Circular volume ring — `.vring` + `.vknob` + `.vb`
+Media screen volume control: `.vring` (`aspect-ratio:1/1`, `max-height:54vmin`,
+`::before` `inset:-3vmin` touch extension) wraps an SVG ring (`viewBox 0 0 100 100`,
+`r=41`, `stroke-width:18`, `.u5` gradient, `.rb #15151c`), a `9vmin` white `.vknob`, and
+the `.vb` mute/unmute button centered inside (`56% × 56%`, `#ff6b6b` icon when muted).
+
+### 6.13 Floating audio bar & device selector — `.avind` + `.avbtn` + `.avpop`
+Segmented pill bar (`border-radius:99px`, `1px solid #34343f`, button chrome) anchored
+top-right below the header with `#avSpk` (speaker) and `#avMic` (microphone) `.avbtn`
+buttons (`3.1vmin` `#ece9df`):
+- **Off (`!ctx.mic`)**: `.avbtn.off` shows the slashed mic icon in `#6c6a62` (Faint).
+- **Muted (`ctx.vol.muted` / `ctx.micMuted`)**: `.avbtn.muted` colors the icon `#ff6b6b`; `#avSpk.muted` smoothly collapses `.avtxt` (`max-width:0; opacity:0`) into an icon-only button.
+- **Live (`ctx.mic`)**: shows a pulsing `.dot.bad` (`#ff5d5d`) and the active input device name.
+- **Device selector**: long-pressing (`450ms`) opens `#avDrop` / `.avpop` listing output/input `.avopt` buttons (`.avopt.on` uses `#6fd0ff` border & text).
 
 ---
 

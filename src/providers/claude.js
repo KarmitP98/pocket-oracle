@@ -7,6 +7,7 @@ const fs = require('fs');
 const { URL } = require('url');
 const { API_URL, POLL_MS, STALE_MS, CRED_PATH, LAST_USAGE_FILE } = require('../config');
 const { forEachClaudeTranscript, projectOf, baseName } = require('../transcripts');
+const { isScratchPath } = require('../system/workspace');
 const { sampleEta } = require('../eta');
 const { getActivity } = require('../activity/claude');
 
@@ -66,18 +67,21 @@ function pick(w) {
   return { u: Math.max(0, Math.min(100, w.utilization)), r: w.resets_at || null };
 }
 
-// Newest mtime of any Claude transcript, plus the project it belongs to.
+// Newest mtime of any Claude transcript, plus the project it belongs to (skipping internal scratch dirs).
 function newestActivity() {
-  let best = 0, bestFile = null;
+  const rows = [];
   forEachClaudeTranscript((p) => {
-    try {
-      const m = fs.statSync(p).mtimeMs;
-      if (m > best) { best = m; bestFile = p; }
-    } catch (_) {}
+    try { rows.push({ p, m: fs.statSync(p).mtimeMs }); } catch (_) {}
   });
-  if (!best) return { iso: null, project: null, cwd: null };
-  const cwd = projectOf(bestFile);
-  return { iso: new Date(best).toISOString(), project: baseName(cwd), cwd };
+  if (!rows.length) return { iso: null, project: null, cwd: null };
+  rows.sort((a, b) => b.m - a.m);
+  const newestMs = rows[0].m;
+  for (const r of rows) {
+    const cwd = projectOf(r.p);
+    if (cwd && !isScratchPath(cwd)) return { iso: new Date(newestMs).toISOString(), project: baseName(cwd), cwd };
+  }
+  const cwd = projectOf(rows[0].p);
+  return { iso: new Date(newestMs).toISOString(), project: baseName(cwd), cwd };
 }
 
 async function poll() {

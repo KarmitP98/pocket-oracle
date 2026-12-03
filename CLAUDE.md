@@ -74,18 +74,20 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
     `antigravity` (agy poll + hook ingestion)
   - `activity/` — `claude`, `antigravity` transcript scans, shared `tally`
   - `asks/` — `validate` (whitelists), `queue` (held hook requests)
-  - `commit/easy-commit.js`, `system/` — `helper` (ctx-helper child, volume),
-    `git`, `laptop`, `actions` (fixed laptop commands)
+  - `commit/easy-commit.js`, `system/` — `helper` (ctx-helper child, volume, devices),
+    `git`, `laptop`, `skills` (per-AI SKILL.md scanner), `workspace` (active git repo
+    resolution), `actions` (fixed laptop commands)
 - **public/** — the UI (plain HTML/CSS/JS, no framework, no build, ES5-style).
-  Portrait only. Screens: Dev / Media / Idle / Skills / Commit / Question, chosen by
-  `decideMode()` (`js/mode.js`) from `/context`. `index.html` is markup + ordered
+  Portrait only. Screens: Dev / Media / Idle / Commit / Question (plus full-screen
+  Details and per-AI Skills modals), chosen by `decideMode()` (`js/mode.js`) from `/context`. `index.html` is markup + ordered
   `<link>`/`<script src>`; `css/` one file per screen/concern (link order = cascade
   order); `js/` files only declare state and functions, `main.js` (loaded last) wires
   the DOM and starts polling. `demo.js` loads first and stubs `fetch` for `?demo=1`.
 - **scripts/ctx-helper.ps1** — long-running PowerShell child spawned by `startHelper()`.
-  Emits one JSON line/sec with foreground app name, usage provider, idle seconds,
-  media session, and volume. Checks fixed Windows Terminal tags locally. Also applies volume commands the server drops
-  in `.vol-cmd.json`. Auto-restarts if it dies.
+  Emits foreground events (app name, active window title, usage provider, lock state, idle seconds)
+  and periodic metric snapshots (media session, volume, active microphone state, audio devices).
+  Checks fixed Windows Terminal tags locally. Also applies volume/seek/device commands the server
+  drops in `.vol-cmd.json`. Auto-restarts if it dies.
 - **scripts/mediakey.ps1** — one-shot: presses play/pause/next/prev.
 - **scripts/open-agent-tab.ps1** — opens a dedicated Claude, Codex, or Antigravity tab in Windows Terminal with a fixed tag.
 - **start.ps1** — launcher. Starts server FIRST (so panel works even if adb
@@ -98,11 +100,14 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 - `GET /__reload` — local server-instance event stream used by served pages to reload after watch restarts
 - `GET /data` — legacy top-level Claude fields plus separate usage snapshots in `providers: { claude, codex, antigravity }`
 - `GET /data?provider=codex` — Codex quota windows, details, ETA, state, stale flag
-- `GET /context` — foreground app, `devProvider`, `recentProvider`, locked, idle, media, vol, git (`git` + `gitByProvider`)
+- `GET /context` — foreground app, `windowTitle`, `devProvider`, `recentProvider`, locked, idle, media, vol, `mic`, `micMuted`, `devices`, git (`git` + `gitByProvider`), `commit`, `ask`, `askWaiting`
+- `GET /context-events` — Server-Sent Events stream pushing `/context` snapshots
+- `GET /skills` — installed skills per AI provider (`antigravity`, `codex`, `claude`)
 - `GET /laptop` — CPU / mem / uptime / battery (on demand)
-- `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /relogin` — actions
+- `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /seek`, `POST /device`, `POST /relogin` — actions
   (`/relogin` opens a laptop terminal running `claude auth login`; surfaced in the
   UI only when state is `relogin`)
+- `POST /run-skill`, `POST /commit-close` — launch `/easy-commit` in the resolved workspace using the matching CLI (`claude`, `codex`, or `agy`) and close its terminal window
 - `POST /agy-status`, `POST /agy-activity` — Antigravity telemetry ingestion
   (gated on `X-Panel: 1`, called by `hooks/agy-status-hook.js` and `hooks/agy-activity-hook.js`)
 - `POST /question` + `POST /permission` (both held open), `POST /answer`,
@@ -177,10 +182,11 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
   use Windows APIs via PowerShell. Don't assume cross-platform.
 - **Security model is deliberate, preserve it:** server binds loopback only
   (phone reaches it via `adb reverse`); POST actions are a fixed whitelist
-  (taskmgr, media keys, volume 0-100/up/down/mute) each gated on an `X-Panel: 1`
-  header so other browser sites can't trigger them; volume/media inputs are
+  (taskmgr, media keys, seek, volume 0-100/up/down/mute, audio device mute/select) each gated on an `X-Panel: 1`
+  header so other browser sites can't trigger them; volume/media/device inputs are
   strictly validated server-side. `/relogin` runs a fixed `claude auth login`
-  command with no phone-supplied input. The helper never sends window titles or process paths.
+  command with no phone-supplied input. The helper sends only the active window title
+  (capped to 160 chars, for the Idle status card) and never sends process paths.
   `/answer` only accepts labels Claude itself offered (no free text from the phone);
   `/decide` only accepts the index of an option the hook offered. The phone can only ever answer a request that a laptop hook raised.
 - **No build step.** `public/` is served verbatim from a fixed allowlist; plain
@@ -192,5 +198,5 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 
 ## Configuration
 
-Env vars: `PORT` (8080), `POLL_MS` (120000), `CODEX_EXE` (`codex.exe`), `CLAUDE_DIR` (`~/.claude`), `AGY_BIN` (`agy`), `GEMINI_DIR` (`~/.gemini`),
+Env vars: `PORT` (8080), `POLL_MS` (120000), `CODEX_EXE` (`codex.exe`), `CLAUDE_DIR` (`~/.claude`), `CODEX_DIR` (`~/.codex`), `AGENTS_DIR` (`~/.agents`), `AGY_BIN` (`agy`), `GEMINI_DIR` (`~/.gemini`),
 `USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file).

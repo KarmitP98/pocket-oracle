@@ -4,7 +4,7 @@ function applyContext(c){
   ctx=c;ctxAt=Date.now();
   if(c&&c.ask&&c.ask.id===qAnsweredId)c.ask=null; // a response already submitted by this phone
   if(c&&c.media&&c.media.status==='Playing')pausedSince=null;else if(pausedSince===null)pausedSince=Date.now();
-  renderQuestion();decideMode();decideProvider();renderMedia();renderVol();renderCommit();render();
+  renderQuestion();decideMode();decideProvider();renderMedia();renderVol();renderCommit();renderIdleApp();render();
 }
 function ctxPoll(){
   fetch('/context',{cache:'no-store'}).then(function(r){return r.json()}).then(applyContext).catch(function(){ctx=null;decideMode();decideProvider()});

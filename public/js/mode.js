@@ -1,29 +1,39 @@
 /* ---- screen mode: which view is shown, auto or pinned ---- */
 var curMode=null;
-function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle'||p==='skills')?p:null}
+function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle')?p:null}
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
+var DEV_APPS={claude:1,codex:1,antigravity:1,agy:1};
+function isDevFocus(c){
+  if(!c)return false;
+  if(typeof validProvider==='function'&&validProvider(c.devProvider))return true;
+  var a=(c.app||'').toLowerCase();
+  return !!DEV_APPS[a];
+}
 function candidate(c){
-  if(c&&c.commit&&(c.commit.active||c.commit.done))return 'commit'; // live easy-commit takes over
-  if(!c||!c.helper)return 'dev';
+  if(typeof isLiveCommit==='function'&&isLiveCommit(c))return 'commit'; // live easy-commit takes over
+  if(!c||!c.helper)return 'idle';
   if(c.locked||c.idleSec>=IDLE_SEC)return 'idle';
   var a=(c.app||'').toLowerCase();
   if(MEDIA_APPS[a])return 'media';
-  if(BROWSERS[a]&&c.media){
+  if(isDevFocus(c))return 'dev';
+  if(c.media){
     if(c.media.status==='Playing')return 'media';
-    if(curMode==='media'&&pausedSince!==null&&Date.now()-pausedSince<PAUSE_HOLD_MS)return 'media';
+    if(BROWSERS[a]&&curMode==='media'&&pausedSince!==null&&Date.now()-pausedSince<PAUSE_HOLD_MS)return 'media';
   }
-  return 'dev';
+  return 'idle';
 }
 function setMode(m){
   if(m===curMode)return;
   curMode=m;
-  ['Dev','Media','Idle','Skills','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
-  if(m==='skills')loadSkills();
+  ['Dev','Media','Idle','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  if((m==='commit'||m==='question')&&typeof closeSkillsModal==='function')closeSkillsModal();
+  if(m!=='idle'&&typeof closeAvPopup==='function')closeAvPopup();
+  if(typeof renderAvBar==='function')renderAvBar();
   if(m==='commit')renderCommit();
   if(m==='question')renderQuestion();
   render();
 }
-var MODES=['dev','media','idle','skills'], lastAutoCand=null;
+var MODES=['dev','media','idle'], lastAutoCand=null;
 function syncPinUI(){
   var p=pinned();
   qa('.navbtn.pin').forEach(function(b){
@@ -56,8 +66,7 @@ function togglePin(){
 }
 function decideMode(){
   if(ctx&&ctx.ask){setMode('question');return} // a laptop Claude question/permission ask overrides everything, even a live commit
-  var cc=ctx&&ctx.commit&&(ctx.commit.active||ctx.commit.done);
-  if(cc){setMode('commit');return} // a live commit overrides everything, even a pinned screen
+  if(typeof isLiveCommit==='function'&&isLiveCommit(ctx)){setMode('commit');return} // a live commit overrides everything, even a pinned screen
   var pin=pinned();
   if(pin){setMode(pin);syncPinUI();return}
   var c=candidate(ctx);
@@ -69,7 +78,7 @@ function bindNav(){
   qa('.navbtn.pin').forEach(function(b){b.onclick=function(e){e.stopPropagation();togglePin()}});
   var swX=null, swY=null;
   $('g').addEventListener('touchstart',function(e){
-    if(e.touches.length!==1||$('mDet').className.indexOf('on')>=0){swX=null;return}
+    if(e.touches.length!==1||$('mDet').className.indexOf('on')>=0||$('mSkills').className.indexOf('on')>=0){swX=null;return}
     swX=e.touches[0].clientX;swY=e.touches[0].clientY;
   },{passive:true});
   $('g').addEventListener('touchend',function(e){

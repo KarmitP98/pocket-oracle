@@ -22,7 +22,12 @@ if(DEMO){
       body=Object.assign({},cl,{providers:{claude:cl,codex:cd,antigravity:ag}});
     }else if(/\/context/.test(u)){
       var dp=Q.get('provider')||'claude';
-      body={helper:true,app:dp,devProvider:dp,recentProvider:dp,locked:false,idleSec:3,
+      body={helper:true,app:dp,windowTitle:'pocket-oracle — Visual Studio Code',devProvider:dp,recentProvider:dp,locked:false,idleSec:3,
+        mic:Q.has('mic'),micMuted:false,
+        devices:{
+          out:[{id:'demo-out-1',name:'Speakers (Realtek Audio)',active:true},{id:'demo-out-2',name:'Headphones (WH-1000XM5)',active:false}],
+          in:[{id:'demo-in-1',name:'Microphone (ME6S)',active:true},{id:'demo-in-2',name:'Microphone (USB Camera)',active:false}]
+        },
         git:{branch:'main',dirty:3,ahead:1,behind:0},
         gitByProvider:{claude:{branch:'main',dirty:3,ahead:1,behind:0},antigravity:{branch:'antigravity_usage',dirty:2,ahead:0,behind:0}},
         vol:{level:40,muted:false},
@@ -36,9 +41,33 @@ if(DEMO){
         if(Q.has('multi'))body.ask.questions.push({question:'Which sections should the report include?',header:'Sections',multiSelect:true,options:[
           {label:'Summary',description:'One-paragraph overview'},{label:'Charts',description:''},{label:'Raw data',description:'Full tables'}]});}
       if(Q.get('mode')==='commit')body.commit=Q.has('done')
-        ?{active:false,done:true,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
-        :{active:true,done:false,action:'pr',step:'Committing'};}
+        ?{active:false,done:true,since:now,provider:dp,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
+        :{active:true,done:false,since:now,provider:dp,action:'pr',step:'Committing'};}
     else if(/\/laptop/.test(u))body={cpu:12,mem:{total:34359738368,free:15032385536},uptime:3*86400+7200,battery:{pct:87,charging:true}};
+    else if(/\/skills/.test(u)){
+      var skip=(Q.get('noskills')||'').split(',').reduce(function(m,k){if(k)m[k.trim()]=1;return m},{});
+      body={byProvider:{
+        antigravity:skip.antigravity?[]:[
+          {name:'commit',description:'Analyze uncommitted changes and group them into atomic Conventional Commits.',source:'user',group:null,runnable:false},
+          {name:'generate-pr',description:'Move local changes to a new branch, commit, push, and open a GitHub PR.',source:'user',group:null,runnable:false},
+          {name:'smart-commit',description:'Split outstanding Git changes into cohesive commits and optionally push or open a PR.',source:'shared',group:null,runnable:false},
+          {name:'easy-commit',description:'One tap: split messy changes into clean commits, push, PR, or merge.',source:'plugin',group:'easy-commit',runnable:true},
+          {name:'chrome-devtools',description:'Use Chrome DevTools via MCP for debugging, performance, and automation.',source:'plugin',group:'chrome-devtools-plugin',runnable:false},
+          {name:'antigravity-guide',description:'Reference and quick guide for Google Antigravity CLI, IDE, and customizations.',source:'builtin',group:null,runnable:false}
+        ],
+        codex:skip.codex?[]:[
+          {name:'audible-agent-notify',description:'Play an audio chime when a long-running agent turn completes.',source:'user',group:null,runnable:false},
+          {name:'caveman',description:'Ultra-compressed communication mode that keeps full technical accuracy.',source:'user',group:null,runnable:false},
+          {name:'smart-commit',description:'Split outstanding Git changes into cohesive commits and optionally push or open a PR.',source:'shared',group:null,runnable:false},
+          {name:'skill-creator',description:'Create and validate new Codex skills.',source:'system',group:null,runnable:false}
+        ],
+        claude:skip.claude?[]:[
+          {name:'easy-commit',description:'Analyze uncommitted changes, split into logical commits, and optionally push, PR, or merge.',source:'user',group:null,runnable:true},
+          {name:'graphify',description:'Build and query a code knowledge graph for faster repository navigation.',source:'user',group:null,runnable:false},
+          {name:'unslop',description:'Audit and clean up AI-generated boilerplate and over-engineered code.',source:'user',group:null,runnable:false}
+        ]
+      }};
+    }
     return Promise.resolve({ok:true,json:function(){return Promise.resolve(body)}});
   };
 }

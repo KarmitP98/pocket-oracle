@@ -12,3 +12,4 @@
 .t.mini .rn .num{font-size:8.2vmin}
 .t .sub{font-size:3.6vmin;color:#8c897e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:4.4vmin}
 .tiles.two{grid-template-columns:1fr 1fr}
+.t[hidden]{display:none}

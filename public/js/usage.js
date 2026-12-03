@@ -72,14 +72,14 @@ function render(){
     st.textContent=sTxt;st.className=sCls;
   });
   $('g').className='wrap'+(anyLoading?' loading':'');
-  var u=$('upd'),c=$('conn');c.className='conn';
+  var u=$('upd'),c=$('conn');c.className='conn';c.hidden=false;
   c.onclick=null;c.setAttribute('role','status');c.removeAttribute('tabindex');c.removeAttribute('aria-label');
   if(offline){$('dot').className='dot bad';u.textContent='server unreachable';c.className='conn bad'}
   else if(claudeRelogin){$('dot').className='dot bad';u.textContent='re-login Claude Code';c.className='conn bad relogin';
     c.onclick=relogin;c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label','Re-login Claude Code on the laptop')}
   else if(anyLoading){$('dot').className='dot stale';u.textContent='loading\u2026'}
   else if(!isFinite(minAge)){$('dot').className='dot bad';u.textContent='no data yet'}
-  else if(!anyOk){$('dot').className='dot stale';u.textContent='stale '+rel(minAge);c.className='conn warn'}
+  else if(!anyOk){c.hidden=true}
   else{$('dot').className='dot ok';u.textContent='updated '+secs(minAge)+' ago'}
 }
 function poll(){

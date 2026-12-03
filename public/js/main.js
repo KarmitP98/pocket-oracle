@@ -8,6 +8,9 @@ bindVolume();
 bindDetails();
 bindDetailsKeys();
 $('tC').onclick=openTaskMgr;$('tM').onclick=openTaskMgr;
+if($('iKill'))$('iKill').onclick=function(e){e.stopPropagation();openKillModal()};
+if(typeof bindKillModal==='function')bindKillModal();
+bindAvControls();
 bindSkills();
 bindCommit();
 initA11y();
@@ -21,7 +24,7 @@ try{
 }catch(e){}
 
 setMode('dev');
-poll();ctxStream();tick();lapPoll();loadSkills();
+renderIdleApp();poll();ctxStream();tick();lapPoll();loadSkills();
 setInterval(poll,15000);setInterval(tick,1000);setInterval(lapPoll,10000);
 document.addEventListener('click',function(){
   var e=document.documentElement;
