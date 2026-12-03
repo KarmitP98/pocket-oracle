@@ -46,6 +46,7 @@ same as a failing build.
 
 - Run server alone (laptop only, auto-restarts on source changes): `npm start` then open <http://localhost:8080>
 - Full launch + phone link: `powershell -ExecutionPolicy Bypass -File start.ps1`
+- Run launcher at sign-in: `powershell -ExecutionPolicy Bypass -File installers\install-autostart.ps1` (per-user logon Scheduled Task "Pocket Oracle", hidden, no admin; `-Uninstall` removes it)
 - Preview UI with fake data, no server: open `public/index.html?demo=1&mode=dev` (or `media` / `idle`, plus `&provider=antigravity`)
 
 No build, no lint, no test suite. Verify changes by eye in demo mode, or against
