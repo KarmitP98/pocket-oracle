@@ -5,6 +5,7 @@ bindAsk();
 bindNav();
 bindMedia();
 bindVolume();
+bindMediaButtonSounds();
 bindDetails();
 bindDetailsKeys();
 $('tC').onclick=openTaskMgr;$('tM').onclick=openTaskMgr;
