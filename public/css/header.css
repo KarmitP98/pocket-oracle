@@ -1,18 +1,19 @@
 /* Dev header: clock, status line, side chevrons, pin button, live dot. */
 /* header (clock + status + side chevrons) */
-.hdr{display:flex;align-items:stretch;gap:2vmin;padding:2vmin 2.4vmin}
+.hdr{display:flex;align-items:stretch;gap:2vmin;padding:2vmin 2.4vmin;min-height:18vmin}
 .hdrmid{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:1.6vmin}
 .clock{font-size:10vmin;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .clock .ap{font-size:3.8vmin;color:#b3b0a4;margin-left:1vmin}
 .colon{animation:blink 2s steps(1) infinite}
 @keyframes blink{50%{opacity:.25}}
-.hr{text-align:right;min-width:0}
+.hr{text-align:right;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-end}
 .date{font-size:3.4vmin;color:#8c897e}
 .conn{font-size:3.2vmin;color:#8c897e;margin-top:.6vmin;white-space:nowrap}
 .conn.warn{color:#f5b942}.conn.bad{color:#ff6b6b}
 .conn.relogin{cursor:pointer;text-decoration:underline;text-underline-offset:.5vmin}
 .conn.relogin:active{opacity:.6}
 .navrow{display:flex;justify-content:flex-end;align-items:center;gap:1.2vmin;margin-bottom:.6vmin}
+.navrow:last-child{margin-bottom:0}
 .navbtn{display:inline-flex;align-items:center;justify-content:center;gap:.8vmin;border:1px solid #34343f;border-radius:99px;padding:.7vmin 2.4vmin;
         background:linear-gradient(180deg,#26262e,#16161b);font:inherit;font-size:3.2vmin;font-weight:700;letter-spacing:.18vmin;
         text-transform:uppercase;color:#b3b0a4;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
@@ -22,7 +23,6 @@
          border-radius:3vmin;background:linear-gradient(180deg,#26262e,#16161b);font:inherit;font-size:7.5vmin;font-weight:600;line-height:1;
          color:#ece9df;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:0 1vmin}
 .navchev:active{background:linear-gradient(180deg,#16161b,#26262e)}
-.idlenav{display:flex;justify-content:space-between;align-items:center;gap:2vmin}
 .dot{display:inline-block;width:2.2vmin;height:2.2vmin;border-radius:50%;background:#555;margin-right:1vmin;vertical-align:middle}
 .dot.ok{background:#3fb950;box-shadow:0 0 1.4vmin #3fb950;animation:beat 2.4s ease-in-out infinite}
 .dot.stale{background:#f5b942;box-shadow:0 0 1.4vmin #f5b942}

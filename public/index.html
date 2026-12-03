@@ -96,9 +96,12 @@
 
   <!-- IDLE -->
   <div class="view" id="vIdle">
-    <div class="idlenav">
+    <div class="card hdr">
       <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
-      <button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button>
+      <div class="hdrmid">
+        <span class="label">Idle</span>
+        <div class="hr"><div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div></div>
+      </div>
       <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
     </div>
     <div class="icenter"><div class="bigclock" id="iClk">--:--</div><div class="idate" id="iDate"></div></div>
@@ -111,9 +114,11 @@
 
   <!-- COMMIT -->
   <div class="view" id="vCommit">
-    <div class="card hdr tap cyc">
-      <div class="clock" style="font-size:9vmin">Easy Commit</div>
-      <div class="hr"><div class="date" id="cmAction">&nbsp;</div></div>
+    <div class="card hdr">
+      <div class="hdrmid">
+        <div class="clock" style="font-size:9vmin">Easy Commit</div>
+        <div class="hr"><div class="date" id="cmAction">&nbsp;</div></div>
+      </div>
     </div>
     <div class="card row u5" style="gap:1.6vmin">
       <div class="top"><span class="label" id="cmPhase">Running</span><span class="eta" id="cmSpin" aria-hidden="true">&#9679;</span></div>
@@ -132,8 +137,10 @@
   <!-- QUESTION: takes over whenever Claude on the laptop asks a multiple-choice question -->
   <div class="view" id="vQuestion">
     <div class="card hdr">
-      <div class="clock" style="font-size:9vmin" id="qTitle">Claude asks</div>
-      <div class="hr"><div class="date" id="qPos">&nbsp;</div></div>
+      <div class="hdrmid">
+        <div class="clock" style="font-size:9vmin" id="qTitle">Claude asks</div>
+        <div class="hr"><div class="date" id="qPos">&nbsp;</div></div>
+      </div>
     </div>
     <div class="qbody" id="qBody"></div>
     <button class="qsend" id="qSend" type="button" style="display:none" disabled>Send answer</button>

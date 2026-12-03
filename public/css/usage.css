@@ -23,8 +23,9 @@
 .uhd .ust{flex:1;min-width:0;text-align:right;font-size:3.2vmin;color:#8c897e;overflow:hidden;text-overflow:ellipsis}
 .uhd .ust.warn{color:#f5b942;font-weight:700}
 .uhd .ust.bad{color:#ff6b6b;font-weight:700}
-.skpill{flex-shrink:0;border:1px solid #34343f;border-radius:99px;padding:.5vmin 1.8vmin;background:linear-gradient(180deg,#26262e,#16161b);
-        font:inherit;font-size:3.2vmin;font-weight:700;color:#6fd0ff;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+.skpill{position:relative;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-height:7.4vmin;border:1px solid #34343f;border-radius:99px;padding:1.5vmin 3.4vmin;background:linear-gradient(180deg,#26262e,#16161b);
+        font:inherit;font-size:3.8vmin;font-weight:700;line-height:1.1;color:#6fd0ff;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+.skpill::before{content:"";position:absolute;inset:-1.6vmin}
 .skpill:active{background:linear-gradient(180deg,#16161b,#26262e)}
 .skpill[hidden]{display:none}
 .upair{display:flex;flex-direction:column;justify-content:space-evenly;gap:1.4vmin;flex:1;min-height:0}
