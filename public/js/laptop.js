@@ -155,53 +155,31 @@ function bindAvControls(){
 }
 function renderIdleApp(){
   renderAvBar();
-  var appEl=$('iApp'), winEl=$('iWin'), killEl=$('iKill');if(!appEl||!winEl)return;
-  if(!ctx||!ctx.helper){appEl.textContent='Laptop offline';winEl.textContent='\u00a0';if(killEl)killEl.setAttribute('hidden','');return}
-  if(ctx.locked){appEl.textContent='Screen locked';winEl.textContent='\u00a0';if(killEl)killEl.setAttribute('hidden','');return}
+  var appEl=$('iApp'), winEl=$('iWin'), closeEl=$('iClose');if(!appEl||!winEl)return;
+  closeEl.hidden=!(ctx&&ctx.helper&&!ctx.locked&&ctx.app&&(ctx.windowId||DEMO));
+  if(!ctx||!ctx.helper){appEl.textContent='Laptop offline';winEl.textContent='\u00a0';return}
+  if(ctx.locked){appEl.textContent='Screen locked';winEl.textContent='\u00a0';return}
   appEl.textContent=ctx.app||'No active window';
   winEl.textContent=ctx.windowTitle||'\u00a0';
-  if(killEl){
-    if(ctx.app)killEl.removeAttribute('hidden');
-    else killEl.setAttribute('hidden','');
-  }
 }
-var killAppTarget=null, killLastFocus=null;
-function openKillModal(){
-  var app=ctx&&ctx.app;if(!app)return;
-  killAppTarget=app;
-  killLastFocus=document.activeElement;
-  $('kApp').textContent=app;
-  $('kWin').textContent=(ctx&&ctx.windowTitle)||'\u00a0';
-  $('mKill').className='modal on';
-  var c=$('kCancel');if(c)c.focus();
-}
-function closeKillModal(){
-  var m=$('mKill');if(!m||m.className.indexOf('on')<0)return;
-  m.className='modal';
-  killAppTarget=null;
-  if(killLastFocus&&killLastFocus.focus)killLastFocus.focus();
-  killLastFocus=null;
-}
-function endActiveProcess(){
-  var app=killAppTarget||(ctx&&ctx.app);
-  closeKillModal();
-  if(!app)return;
-  if(DEMO){toast('(demo) would end process '+app);return}
-  fetch('/end-process',{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify({app:app})})
+function closeActiveWindow(e){
+  e.stopPropagation();
+  var button=e.currentTarget;
+  if(!ctx||button.hidden||button.disabled)return;
+  var app=ctx.app, windowId=ctx.windowId;
+  if(DEMO){toast('(demo) would close '+app);return}
+  button.disabled=true;
+  fetch('/close-window',{method:'POST',headers:{'X-Panel':'1','Content-Type':'application/json'},body:JSON.stringify({app:app,windowId:windowId})})
     .then(function(r){
-      if(r.ok||r.status===204)toast('Ended '+app);
-      else if(r.status===403)toast('Protected Windows process');
-      else toast('Could not end process');
+      if(r.status===204)toast('Close requested for '+app);
+      else if(r.status===403)toast('Windows blocked closing this window');
+      else if(r.status===409)toast('Active window changed. Try again.');
+      else if(r.status===503)toast('Window detection is unavailable. Try again in a moment.');
+      else if(r.status===504)toast('Close request timed out. Check your laptop.');
+      else toast('Windows could not close '+app+'. Check your laptop.');
     })
-    .catch(function(){toast('Laptop unreachable')});
-}
-function bindKillModal(){
-  var m=$('mKill');if(!m)return;
-  m.onclick=function(e){e.stopPropagation();if(e.target===m||e.target===$('kCancel')||e.target===$('kCancelTop'))closeKillModal()};
-  $('kConfirm').onclick=function(e){e.stopPropagation();endActiveProcess()};
-  document.addEventListener('keydown',function(e){
-    if(e.key==='Escape'&&m.className.indexOf('on')>=0)closeKillModal();
-  });
+    .catch(function(){toast('Laptop unreachable')})
+    .finally(function(){button.disabled=false});
 }
 function lapPoll(){fetch('/laptop',{cache:'no-store'}).then(function(r){return r.json()}).then(renderLap).catch(function(){})}
 

@@ -22,17 +22,24 @@ function openRelogin() {
 }
 
 const PROTECTED_APPS = new Set([
-  'explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'svchost', 'smss', 'services',
+  'dwm', 'csrss', 'winlogon', 'lsass', 'svchost', 'smss', 'services',
   'lockapp', 'logonui', 'searchhost', 'shellexperiencehost', 'startmenuexperiencehost',
   'system', 'idle', 'applicationframehost',
 ]);
 
-function endProcess(pid, app) {
-  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return { ok: false, code: 409 };
+function closeWindow({ pid, hwnd, app }, callback) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid || !hwnd) { callback(409); return; }
   const name = String(app || '').trim().toLowerCase().replace(/\.exe$/, '');
-  if (!name || PROTECTED_APPS.has(name)) return { ok: false, code: 403 };
-  execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 8000 }, () => {});
-  return { ok: true, code: 204 };
+  if (!name || PROTECTED_APPS.has(name)) { callback(403); return; }
+  execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(SCRIPTS_DIR, 'close-window.ps1'), '-ExpectedPid', String(pid), '-ExpectedHwnd', hwnd,
+    ...(name === 'explorer' ? ['-ExplorerFolderOnly'] : [])],
+  { windowsHide: true, timeout: 8000 }, (err) => {
+    if (!err) { callback(204); return; }
+    if (err.code === 3) { callback(409); return; }
+    if (err.code === 4) { callback(403); return; }
+    callback(err.killed ? 504 : 500);
+  });
 }
 
-module.exports = { openTaskMgr, mediaKey, openRelogin, endProcess };
+module.exports = { openTaskMgr, mediaKey, openRelogin, closeWindow };
