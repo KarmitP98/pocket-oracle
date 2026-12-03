@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { randomUUID } = require('crypto');
 const { EventEmitter } = require('events');
 const { SCRIPTS_DIR, VOL_CMD_FILE } = require('../config');
 
@@ -11,7 +12,7 @@ const PROVIDERS = ['claude', 'codex', 'antigravity'];
 const events = new EventEmitter();
 let foregroundOnline = false;
 let ctx = {
-  app: null, pid: null, windowTitle: null, devProvider: null, locked: false, idleSec: 0,
+  app: null, pid: null, hwnd: null, windowId: null, windowTitle: null, devProvider: null, locked: false, idleSec: 0,
   media: null, vol: null, mic: false, cam: false,
   micMuted: false, camOff: false, camName: 'Camera', devices: { out: [], in: [] }, t: 0,
 };
@@ -19,7 +20,6 @@ let ctx = {
 function startChild(extraArgs, foregroundOnly) {
   const ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(SCRIPTS_DIR, 'ctx-helper.ps1'), '-ParentPid', String(process.pid), '-CmdFile', VOL_CMD_FILE, ...extraArgs], { windowsHide: true });
-  if (foregroundOnly) ps.on('spawn', () => { foregroundOnline = true; events.emit('context', ctx); });
   let buf = '';
   ps.stdout.on('data', (d) => {
     buf += d;
@@ -36,9 +36,18 @@ function startChild(extraArgs, foregroundOnly) {
           ? arr.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string')
             .map((x) => ({ id: x.id, name: x.name, active: !!x.active }))
           : [];
-        ctx = foregroundOnly
-          ? { ...ctx, app: j.app || null, pid: Number.isInteger(j.pid) && j.pid > 0 ? j.pid : null, windowTitle: j.windowTitle || null, devProvider: dp, locked: !!j.locked, idleSec: j.idleSec || 0, t: Date.now() }
-          : {
+        if (foregroundOnly) {
+          const pid = Number.isInteger(j.pid) && j.pid > 0 ? j.pid : null;
+          const hwnd = typeof j.hwnd === 'string' && /^-?[1-9]\d{0,18}$/.test(j.hwnd) ? j.hwnd : null;
+          const sameWindow = foregroundOnline && ctx.pid === pid && ctx.hwnd === hwnd;
+          const windowId = pid && hwnd ? (sameWindow ? ctx.windowId : randomUUID()) : null;
+          ctx = {
+            ...ctx, app: j.app || null, pid, hwnd, windowId,
+            windowTitle: j.windowTitle || null, devProvider: dp, locked: !!j.locked, idleSec: j.idleSec || 0, t: Date.now(),
+          };
+          foregroundOnline = true;
+        } else {
+          ctx = {
             ...ctx,
             idleSec: j.idleSec || 0, media: j.media || null, vol: j.vol || null,
             mic: !!j.mic, cam: !!j.cam,
@@ -49,6 +58,7 @@ function startChild(extraArgs, foregroundOnly) {
               : ctx.devices,
             t: Date.now(),
           };
+        }
         events.emit('context', ctx);
       } catch (_) {}
     }
@@ -95,6 +105,6 @@ function sendDevice(body) {
 }
 
 const getCtx = () => foregroundOnline ? { ...ctx, t: Date.now() } : ctx;
-const getForegroundPid = () => ctx.pid;
+const getForegroundContext = () => foregroundOnline ? ctx : null;
 
-module.exports = { startHelper, sendVolume, sendSeek, sendDevice, getCtx, getForegroundPid, onContext: (fn) => events.on('context', fn) };
+module.exports = { startHelper, sendVolume, sendSeek, sendDevice, getCtx, getForegroundContext, onContext: (fn) => events.on('context', fn) };

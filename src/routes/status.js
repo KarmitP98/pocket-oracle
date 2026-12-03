@@ -28,6 +28,7 @@ function contextSnapshot() {
   queue.expire();
   const { ask, askWaiting } = queue.head(); // oldest first
   const ctx = helper.getCtx();
+  const foreground = helper.getForegroundContext();
   const fresh = Date.now() - ctx.t < 5000; // helper alive?
   const clIso = claude.getLastActivity(), agIso = agy.getLastActivity();
   const clTs = clIso ? Date.parse(clIso) || 0 : 0;
@@ -36,6 +37,7 @@ function contextSnapshot() {
   const devProvider = fresh ? ctx.devProvider : null;
   return {
     app: fresh ? ctx.app : null, windowTitle: fresh ? ctx.windowTitle : null, devProvider, recentProvider, usageProvider: devProvider || 'claude',
+    windowId: foreground && !foreground.locked && foreground.app ? foreground.windowId : null,
     locked: fresh && ctx.locked, idleSec: fresh ? ctx.idleSec : 0,
     media: fresh ? ctx.media : null, vol: fresh ? ctx.vol : null,
     mic: fresh && !!ctx.mic, cam: fresh && !!ctx.cam,

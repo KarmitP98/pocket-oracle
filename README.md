@@ -42,7 +42,7 @@ Preview with `public/index.html?demo=1&mode=dev` in a browser. Add `&provider=co
 5. Optional, enable Antigravity hooks (live `agy` quota + App/CLI/IDE project/git sync): run `node installers/install-agy-hooks.js` (remove later with `node installers/install-agy-hooks.js --uninstall`). To answer Claude questions and permission prompts from the phone, run `node installers/install-question-hook.js`. Re-run both installers if you move the checkout.
 6. Run `powershell -ExecutionPolicy Bypass -File start.ps1`. It starts the server, forwards the port over USB,
    locks the phone to portrait and opens the page in Chrome on the phone. Tap the screen once for fullscreen.
-7. Optional, run at login: put a shortcut to `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<path>\start.ps1"` in `shell:startup`.
+7. Optional, run at login: `powershell -ExecutionPolicy Bypass -File installers\install-autostart.ps1` registers a per-user logon Scheduled Task that runs `start.ps1` hidden right after sign-in (remove with `-Uninstall`; re-run if you move the checkout).
 
 `start.ps1` starts the watched server first, so the panel works on the laptop even if `adb` is missing or hangs. It re-applies the
 USB port forward every 10 seconds and redoes the phone setup whenever the phone reconnects. Connected panel pages reload after each watched change.

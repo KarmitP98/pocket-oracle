@@ -306,6 +306,7 @@ $script:lastFgHwnd = [IntPtr]::Zero
 $script:lastFgTitle = $null
 $script:lastFgLocked = $null
 $script:lastFgDev = $null
+$script:lastFgPid = 0
 
 function PublishForeground {
   $fg = [W]::GetForegroundWindow()
@@ -321,16 +322,17 @@ function PublishForeground {
     }
   }
   $sameHwnd = ($fg -eq $script:lastFgHwnd)
-  if ($sameHwnd -and $winTitle -eq $script:lastFgTitle -and $locked -eq $script:lastFgLocked) { return }
+  if ($sameHwnd -and $procId -eq $script:lastFgPid -and $winTitle -eq $script:lastFgTitle -and $locked -eq $script:lastFgLocked) { return }
   if ($proc -and -not $locked) {
     $devProvider = Get-DirectDevProvider $fg $proc
     if (-not $devProvider -and $sameHwnd -and $app -ne 'windowsterminal') { $devProvider = $script:lastFgDev }
   }
   $script:lastFgHwnd = $fg
+  $script:lastFgPid = $procId
   $script:lastFgTitle = $winTitle
   $script:lastFgLocked = $locked
   $script:lastFgDev = $devProvider
-  $o = @{ type = 'foreground'; app = $app; pid = [int]$procId; windowTitle = $winTitle; devProvider = $devProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000) }
+  $o = @{ type = 'foreground'; app = $app; pid = [int]$procId; hwnd = $fg.ToInt64().ToString(); windowTitle = $winTitle; devProvider = $devProvider; locked = $locked; idleSec = [math]::Round([W]::IdleMs() / 1000) }
   [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 3))
   if ($proc -and -not $locked -and -not $devProvider) {
     $devProvider = Get-DevProvider $fg ([int]$procId) $proc

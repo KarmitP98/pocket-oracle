@@ -10,6 +10,7 @@ const { forEachClaudeTranscript, projectOf, baseName } = require('../transcripts
 const { isScratchPath } = require('../system/workspace');
 const { sampleEta } = require('../eta');
 const { getActivity } = require('../activity/claude');
+const { cacheWait, createUsagePoll } = require('./usage-poll');
 
 // state: ok | relogin | error | nodata
 const cache = {
@@ -23,9 +24,12 @@ let backoffMs = 0;
 let projectCwd = null; // cwd of the newest Claude transcript: the active project repo
 const hist = [];
 
-try { // load previous reading; shown as stale until a fresh poll succeeds (lastAttemptOk stays false)
+try { // Reuse a recent reading across restarts, and show older readings as stale.
   const j = JSON.parse(fs.readFileSync(LAST_USAGE_FILE, 'utf8'));
-  if (j && j.fetchedAt) Object.assign(cache, j, { state: 'error', message: 'waiting for first poll' });
+  if (j && j.fetchedAt) {
+    lastAttemptOk = cacheWait(j.fetchedAt) > 0;
+    Object.assign(cache, j, { state: lastAttemptOk ? 'ok' : 'error', message: lastAttemptOk ? '' : 'waiting for first poll' });
+  }
 } catch (_) {}
 
 function readToken() {
@@ -54,7 +58,7 @@ function fetchUsage(token) {
     }, (res) => {
       let body = '';
       res.on('data', (c) => { body += c; if (body.length > 1e6) req.destroy(); });
-      res.on('end', () => resolve({ status: res.statusCode, body, retryAfter: Number(res.headers['retry-after']) || 0 }));
+      res.on('end', () => resolve({ status: res.statusCode, body, retryAfter: res.headers['retry-after'] }));
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', reject);
@@ -87,6 +91,10 @@ function newestActivity() {
 async function poll() {
   const act = newestActivity();
   cache.lastActivity = act.iso; cache.project = act.project; projectCwd = act.cwd;
+  return usagePoll.poll();
+}
+
+async function refreshUsage() {
   const t = readToken();
   if (t.expired) { cache.state = 'relogin'; cache.message = 'token expired'; lastAttemptOk = false; return; }
   if (!t.token) { cache.state = 'error'; cache.message = t.error; lastAttemptOk = false; return; }
@@ -96,8 +104,9 @@ async function poll() {
       cache.state = 'relogin'; cache.message = 'HTTP ' + r.status; lastAttemptOk = false; return;
     }
     if (r.status === 429) {
-      // rate limited: back off (honour Retry-After, else double up to 5 min); keep last good values
-      backoffMs = Math.min(Math.max(r.retryAfter * 1000, (backoffMs || POLL_MS) * 2), 300000);
+      const retryAfter = /^\d+$/.test(r.retryAfter) ? Number(r.retryAfter) * 1000 : Date.parse(r.retryAfter) - Date.now();
+      const exponentialDelay = Math.min((backoffMs || POLL_MS) * 2, 300000);
+      backoffMs = Math.max(POLL_MS, exponentialDelay, Number.isFinite(retryAfter) ? retryAfter : 0);
       cache.state = 'error'; cache.message = 'HTTP 429 (backing off ' + Math.round(backoffMs / 1000) + 's)';
       lastAttemptOk = false; return;
     }
@@ -140,6 +149,6 @@ function snapshot() {
 
 const getProjectCwd = () => projectCwd;
 const getLastActivity = () => cache.lastActivity;
-const nextPollDelay = () => backoffMs || POLL_MS;
+const usagePoll = createUsagePoll(refreshUsage, () => cache.fetchedAt, () => backoffMs || POLL_MS);
 
-module.exports = { poll, snapshot, getProjectCwd, getLastActivity, nextPollDelay };
+module.exports = { poll, snapshot, getProjectCwd, getLastActivity, nextPollDelay: usagePoll.nextPollDelay };

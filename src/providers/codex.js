@@ -3,11 +3,12 @@
 const { readCodexUsage } = require('./codex-client');
 const { STALE_MS } = require('../config');
 const { sampleEta } = require('../eta');
+const { createUsagePoll } = require('./usage-poll');
 
 const history = [];
 let usage = { state: 'loading', fetchedAt: null };
 
-async function pollCodex() {
+async function refreshUsage() {
   const next = await readCodexUsage();
   if (next.state === 'error') {
     usage = { ...usage, ...next };
@@ -27,4 +28,6 @@ function snapshot() {
     ...usage, stale: usage.state !== 'ok' || age > STALE_MS };
 }
 
-module.exports = { pollCodex, snapshot };
+const { poll: pollCodex, nextPollDelay } = createUsagePoll(refreshUsage, () => usage.fetchedAt);
+
+module.exports = { pollCodex, snapshot, nextPollDelay };

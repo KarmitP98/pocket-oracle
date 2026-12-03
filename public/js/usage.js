@@ -13,7 +13,8 @@ function barUpd(k,u,iso,len){
 }
 function cellSub(p,w,d,iso,eta){
   var el=$('s_'+p+w), u=w==='5'?d.fiveHour:d.sevenDay, left=iso?Date.parse(iso)-Date.now():null;
-  var txt='\u00a0', cls='sub';
+  var resetText=iso?(left>0?'resets in '+rel(left):'resetting'):'';
+  var txt='\u00a0', cls='sub', showResetWithEta=false;
   if(d.state==='loading'){txt='loading\u2026'}
   else if(d.state==='relogin'&&u==null){
     txt=p==='codex'?'sign in to Codex':p==='antigravity'?'sign in to agy':'re-login Claude';
@@ -25,12 +26,19 @@ function cellSub(p,w,d,iso,eta){
     cls=/429/.test(d.message||'')?'sub eta':'sub bad';
   }else if(eta&&eta.status==='hit'){
     txt='runs out ~'+rel(eta.ms);cls='sub eta';
-  }else if(iso){
-    txt=left>0?'resets in '+rel(left):'resetting';
+    showResetWithEta=!!resetText;
+  }else if(resetText){
+    txt=resetText;
   }else if(w==='5'&&p==='antigravity'&&d.contextPct!=null){
     txt='ctx '+Math.round(d.contextPct)+'%';
   }
-  el.textContent=txt;el.className=cls;
+  el.textContent=txt;el.className=cls+(showResetWithEta?' with-reset':'');
+  if(showResetWithEta){
+    var reset=document.createElement('span');
+    reset.className='quota-reset';
+    reset.textContent=resetText;
+    el.append(' ',reset);
+  }
 }
 
 /* ---- main render ---- */

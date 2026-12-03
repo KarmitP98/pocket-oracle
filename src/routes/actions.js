@@ -1,7 +1,7 @@
 'use strict';
 // POST actions the phone triggers on the laptop. All panel-gated; inputs strictly whitelisted.
 const { sendStatus, readJsonBody } = require('../http-util');
-const { openTaskMgr, mediaKey, openRelogin, endProcess } = require('../system/actions');
+const { openTaskMgr, mediaKey, openRelogin, closeWindow } = require('../system/actions');
 const helper = require('../system/helper');
 const agy = require('../providers/antigravity');
 const { resolveCurrentWorkspace } = require('../system/workspace');
@@ -11,13 +11,17 @@ const SMALL_BODY = 200;
 
 module.exports = [
   { method: 'POST', path: '/open-taskmgr', panel: true, handler: (req, res) => { openTaskMgr(); sendStatus(res, 204); } },
-  { method: 'POST', path: '/end-process', panel: true, handler: (req, res) => {
-    readJsonBody(req, SMALL_BODY, (b) => {
-      const ctx = helper.getCtx();
-      const pid = helper.getForegroundPid();
-      if (!ctx.helper || ctx.locked || !ctx.app || !pid) { sendStatus(res, 409); return; }
-      if (b && typeof b.app === 'string' && b.app && b.app !== ctx.app) { sendStatus(res, 409); return; }
-      sendStatus(res, endProcess(pid, ctx.app).code);
+  { method: 'POST', path: '/close-window', panel: true, handler: (req, res) => {
+    readJsonBody(req, 512, (b) => {
+      const ctx = helper.getForegroundContext();
+      if (!ctx) { sendStatus(res, 503); return; }
+      if (ctx.locked || !ctx.app || !ctx.windowId || !b || b.app !== ctx.app || b.windowId !== ctx.windowId) {
+        sendStatus(res, 409);
+        return;
+      }
+      closeWindow(ctx, (code) => {
+        if (!res.destroyed && !res.writableEnded) sendStatus(res, code);
+      });
     });
   } },
   { method: 'POST', path: '/relogin', panel: true, handler: (req, res) => { openRelogin(); sendStatus(res, 204); } },
