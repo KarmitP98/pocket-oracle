@@ -61,30 +61,40 @@ function seekFromEvent(e){
   var r=$('mSeek').getBoundingClientRect(),m=ctx.media;
   return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*m.end;
 }
-function seekSkip(d){
+function seekSkip(d,detents){
   if(!seekable())return;
-  var m=ctx.media;seekTo(mediaPos(m,m.status==='Playing')+d,true);
+  var m=ctx.media, from=mediaPos(m,m.status==='Playing');
+  var target=Math.max(0,Math.min(m.end-1,from+d));
+  if(detents)mediaDetents(from,target,m.end);
+  seekTo(target,true);
 }
 function bindSeek(){
   var s=$('mSeek');
+  function preview(e,from){
+    sPos=seekFromEvent(e);mediaDetents(from,sPos,ctx.media.end);renderMedia();
+  }
   s.addEventListener('pointerdown',function(e){
-    if(!seekable())return;e.stopPropagation();sDrag=true;s.className='seek drag';
+    if(!seekable())return;
+    var from=mediaPos(ctx.media,ctx.media.status==='Playing');
+    e.stopPropagation();sDrag=true;s.className='seek drag';
     try{s.setPointerCapture(e.pointerId)}catch(x){}
-    sPos=seekFromEvent(e);renderMedia();
+    preview(e,from);
   });
   s.addEventListener('pointermove',function(e){
-    if(!sDrag)return;sPos=seekFromEvent(e);renderMedia(); // live preview only; the laptop is told once, on release
+    if(!sDrag||!seekable())return;preview(e,sPos); // live preview only; the laptop is told once, on release
   });
   function sEnd(e){
     if(!sDrag)return;sDrag=false;s.className='seek';
-    seekTo(seekFromEvent(e),true);
+    if(!seekable())return;
+    var target=seekFromEvent(e);mediaDetents(sPos,target,ctx.media.end);
+    seekTo(target,true);
   }
   s.addEventListener('pointerup',sEnd);
   s.addEventListener('pointercancel',function(){sDrag=false;s.className='seek';renderMedia()});
   s.addEventListener('click',function(e){e.stopPropagation()});
   s.addEventListener('keydown',function(e){
     var d=(e.key==='ArrowRight'||e.key==='ArrowUp')?10:(e.key==='ArrowLeft'||e.key==='ArrowDown')?-10:0;
-    if(d){e.preventDefault();seekSkip(d)}
+    if(d){e.preventDefault();seekSkip(d,true)}
   });
   $('sBack').onclick=function(e){e.stopPropagation();seekSkip(-10)};
   $('sFwd').onclick=function(e){e.stopPropagation();seekSkip(10)};
