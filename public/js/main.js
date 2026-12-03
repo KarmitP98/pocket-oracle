@@ -6,8 +6,6 @@ bindNav();
 bindMedia();
 bindVolume();
 bindMediaButtonSounds();
-bindDetails();
-bindDetailsKeys();
 $('tC').onclick=openTaskMgr;$('tM').onclick=openTaskMgr;
 $('iClose').onclick=closeActiveWindow;
 bindAvControls();
@@ -19,7 +17,7 @@ initA11y();
 try{
   if(!localStorage.getItem('panelHinted')){
     localStorage.setItem('panelHinted','1');
-    setTimeout(function(){toast('Swipe left/right to switch screens · tap a card for details')},1500);
+    setTimeout(function(){toast('Swipe left/right to switch screens')},1500);
   }
 }catch(e){}
 
