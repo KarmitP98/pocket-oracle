@@ -1,15 +1,25 @@
-/* Skills list and the Easy Commit status screen. */
-/* skills view */
-#vSkills{grid-template-rows:auto 1fr;position:relative}
-.skilllist{display:flex;flex-direction:column;gap:2.4vmin;padding:1vmin 0;min-height:0;overflow:hidden auto}
-/* centered title + brief description, shared by the skill card and the action buttons */
+/* Per-AI Skills modal and the Easy Commit status screen. */
+.skilllist{display:flex;flex-direction:column;gap:2.4vmin}
+.sksec h3{display:flex;justify-content:space-between;align-items:baseline;gap:2vmin}
+.skcnt{font-variant-numeric:tabular-nums;color:#8c897e;font-size:3.2vmin;letter-spacing:0}
+.skitem{display:flex;flex-direction:column;gap:.8vmin;padding:2.2vmin 0;border-top:1px solid #20202a}
+.skitem:first-of-type{border-top:0;padding-top:0}
+.skitem:last-of-type{padding-bottom:0}
+.skhead{display:flex;align-items:baseline;justify-content:space-between;gap:2vmin;min-width:0}
+.skname{font-size:4.2vmin;font-weight:700;color:#ece9df;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sktag{flex-shrink:0;font-size:3.2vmin;font-weight:600;color:#8c897e;white-space:nowrap}
+.skmeta{font-size:3.4vmin;font-weight:500;color:#8c897e;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.skitem.runnable{margin:.6vmin -1.8vmin;padding:2.2vmin 2.4vmin;border:1px solid #34343f;border-radius:3vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
+                 background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 60%)}
+.skitem.runnable+.skitem{border-top:0}
+.skitem.runnable .skname{color:#f2efe4}
+.skitem.runnable .skrun{flex-shrink:0;font-size:3.2vmin;font-weight:700;color:#6fd0ff;white-space:nowrap}
+.skitem.runnable:active{background:linear-gradient(135deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 60%)}
+.skillnone{margin:auto;text-align:center;font-size:4.4vmin;line-height:1.4;color:#8c897e;padding:6vmin}
+/* Easy Commit action buttons inside #mSkills and #vCommit */
 .sklabel{font-weight:700;line-height:1.14}
 .skdesc{font-size:3.4vmin;font-weight:500;color:#8c897e;line-height:1.3}
-.skillcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3vmin;padding:5vmin 4.5vmin;text-align:center;color:#f2efe4;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.skillcard .sklabel{font-size:6vmin}
-.skillcard:active{background:linear-gradient(135deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 60%)}
-.skillnone{margin:auto;text-align:center;font-size:4.4vmin;line-height:1.4;color:#8c897e;padding:6vmin}
-.skactions{position:absolute;inset:0;z-index:2;padding:0;background:#07070a;display:flex;flex-direction:column;gap:2vmin;height:100%;min-height:0}
+.skactions{flex:1;display:flex;flex-direction:column;gap:2vmin;min-height:0}
 .skactions[hidden]{display:none}
 .skillbtn{flex:1;width:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5vmin;text-align:center;
           border-radius:4vmin;border:1px solid #20202a;font:inherit;color:#f2efe4;padding:0 5vmin;cursor:pointer;-webkit-tap-highlight-color:transparent;
@@ -19,5 +29,5 @@
 .skback{flex:0 0 auto;width:100%;border-radius:3vmin;border:1px solid #20202a;background:transparent;font:inherit;font-size:4.4vmin;color:#8c897e;padding:2.2vmin 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .skback:active{background:rgba(255,255,255,.06)}
 @keyframes cmspin{to{transform:rotate(360deg)}}
-#cmSpin{display:inline-block;animation:cmspin 1s linear infinite;color:#d7a56a;font-size:3.2vmin}
+#cmSpin{display:inline-block;animation:cmspin 1s linear infinite;color:#f5b942;font-size:3.2vmin}
 #vCommit.done #cmSpin{display:none}

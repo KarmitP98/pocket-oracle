@@ -32,21 +32,21 @@
     </div>
     <div class="ugrid">
       <div class="card urow tap" data-prov="antigravity">
-        <div class="uhd"><b>Antigravity<i class="chev">&rsaquo;</i></b><span class="ust" id="st_antigravity">&nbsp;</span><button class="skpill" id="skp_antigravity" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="uhd"><b>Antigravity<i class="chev">&rsaquo;</i></b><span class="ust" id="st_antigravity">&nbsp;</span><button class="skpill" id="skp_antigravity" data-prov="antigravity" type="button" hidden aria-label="Antigravity skills">Skills &rsaquo;</button></div>
         <div class="upair">
           <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_antigravity5">--</span><span class="sub" id="s_antigravity5">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity5"></div><div class="fill" id="f_antigravity5"></div></div></div>
           <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_antigravity7">--</span><span class="sub" id="s_antigravity7">&nbsp;</span></div><div class="track"><div class="proj" id="j_antigravity7"></div><div class="fill" id="f_antigravity7"></div></div></div>
         </div>
       </div>
       <div class="card urow tap" data-prov="codex">
-        <div class="uhd"><b>Codex<i class="chev">&rsaquo;</i></b><span class="ust" id="st_codex">&nbsp;</span><button class="skpill" id="skp_codex" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="uhd"><b>Codex<i class="chev">&rsaquo;</i></b><span class="ust" id="st_codex">&nbsp;</span><button class="skpill" id="skp_codex" data-prov="codex" type="button" hidden aria-label="Codex skills">Skills &rsaquo;</button></div>
         <div class="upair">
           <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_codex5">--</span><span class="sub" id="s_codex5">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex5"></div><div class="fill" id="f_codex5"></div></div></div>
           <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_codex7">--</span><span class="sub" id="s_codex7">&nbsp;</span></div><div class="track"><div class="proj" id="j_codex7"></div><div class="fill" id="f_codex7"></div></div></div>
         </div>
       </div>
       <div class="card urow tap" data-prov="claude">
-        <div class="uhd"><b>Claude<i class="chev">&rsaquo;</i></b><span class="ust" id="st_claude">&nbsp;</span><button class="skpill" id="skp_claude" type="button" hidden>Easy Commit &rsaquo;</button></div>
+        <div class="uhd"><b>Claude<i class="chev">&rsaquo;</i></b><span class="ust" id="st_claude">&nbsp;</span><button class="skpill" id="skp_claude" data-prov="claude" type="button" hidden aria-label="Claude skills">Skills &rsaquo;</button></div>
         <div class="upair">
           <div class="um u5"><div class="umtop"><span class="ulbl">5-hour</span><span class="num" id="n_claude5">--</span><span class="sub" id="s_claude5">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude5"></div><div class="fill" id="f_claude5"></div></div></div>
           <div class="um u7"><div class="umtop"><span class="ulbl">Weekly</span><span class="num" id="n_claude7">--</span><span class="sub" id="s_claude7">&nbsp;</span></div><div class="track"><div class="proj" id="j_claude7"></div><div class="fill" id="f_claude7"></div></div></div>
@@ -109,38 +109,6 @@
     </div>
   </div>
 
-  <!-- SKILLS -->
-  <div class="view" id="vSkills">
-    <div class="card hdr">
-      <button class="navchev prev" type="button" aria-label="Previous screen">&lsaquo;</button>
-      <div class="hdrmid">
-        <div class="clock" style="font-size:8.5vmin">Skills</div>
-        <div class="hr"><div class="navrow"><button class="navbtn pin" type="button" aria-label="Pin current screen" aria-pressed="false">Pin</button></div><div class="date" id="skEnv">&nbsp;</div></div>
-      </div>
-      <button class="navchev next" type="button" aria-label="Next screen">&rsaquo;</button>
-    </div>
-    <div id="skList" class="skilllist"></div>
-    <div class="skactions" id="skActions" hidden>
-      <button class="skillbtn" id="skA_commit" type="button">
-        <span class="sklabel">Commit</span>
-        <span class="skdesc">Clean local commits &mdash; nothing is pushed</span>
-      </button>
-      <button class="skillbtn" id="skA_push" type="button">
-        <span class="sklabel">Commit and Push</span>
-        <span class="skdesc">Commit, then push the branch to the remote</span>
-      </button>
-      <button class="skillbtn" id="skA_pr" type="button">
-        <span class="sklabel">Commit, Push, and PR</span>
-        <span class="skdesc">Push and open a pull request for review</span>
-      </button>
-      <button class="skillbtn" id="skA_merge" type="button">
-        <span class="sklabel">Commit, Push, PR, and Merge</span>
-        <span class="skdesc">Open the PR, then merge it in one go</span>
-      </button>
-      <button class="skback" id="skBack" type="button">&lsaquo; Back</button>
-    </div>
-  </div>
-
   <!-- COMMIT -->
   <div class="view" id="vCommit">
     <div class="card hdr tap cyc">
@@ -154,7 +122,7 @@
     </div>
     <button class="skillbtn" id="cmClose" type="button" style="display:none">
       <span class="sklabel">Close</span>
-      <span class="skdesc">Close the commit terminal &amp; return to Skills</span>
+      <span class="skdesc">Close the commit terminal &amp; return to Dev</span>
     </button>
   </div>
 
@@ -175,6 +143,30 @@
   <div class="pb">
     <div class="sec"><h3 id="detModH">Weekly by model</h3><div id="detModels"></div></div>
     <div class="sec" id="detActivity"><h3>Activity</h3><div id="detAct"></div></div>
+  </div></div></div>
+<div class="modal" id="mSkills" role="dialog" aria-modal="true" aria-label="Installed skills"><div class="panel">
+  <div class="ph"><span class="t" id="skTitle">Skills</span><button class="x" id="skClose" type="button">Close</button></div>
+  <div class="pb" id="skBody">
+    <div id="skList" class="skilllist"></div>
+    <div class="skactions" id="skActions" hidden>
+      <button class="skillbtn" id="skA_commit" type="button">
+        <span class="sklabel">Commit</span>
+        <span class="skdesc">Clean local commits &mdash; nothing is pushed</span>
+      </button>
+      <button class="skillbtn" id="skA_push" type="button">
+        <span class="sklabel">Commit and Push</span>
+        <span class="skdesc">Commit, then push the branch to the remote</span>
+      </button>
+      <button class="skillbtn" id="skA_pr" type="button">
+        <span class="sklabel">Commit, Push, and PR</span>
+        <span class="skdesc">Push and open a pull request for review</span>
+      </button>
+      <button class="skillbtn" id="skA_merge" type="button">
+        <span class="sklabel">Commit, Push, PR, and Merge</span>
+        <span class="skdesc">Open the PR, then merge it in one go</span>
+      </button>
+      <button class="skback" id="skBack" type="button">&lsaquo; Back to Skills</button>
+    </div>
   </div></div></div>
 <script src="js/demo.js"></script>
 <script src="js/constants.js"></script>

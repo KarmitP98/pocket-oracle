@@ -75,10 +75,10 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
   - `activity/` — `claude`, `antigravity` transcript scans, shared `tally`
   - `asks/` — `validate` (whitelists), `queue` (held hook requests)
   - `commit/easy-commit.js`, `system/` — `helper` (ctx-helper child, volume),
-    `git`, `laptop`, `actions` (fixed laptop commands)
+    `git`, `laptop`, `skills` (per-AI SKILL.md scanner), `actions` (fixed laptop commands)
 - **public/** — the UI (plain HTML/CSS/JS, no framework, no build, ES5-style).
-  Portrait only. Screens: Dev / Media / Idle / Skills / Commit / Question, chosen by
-  `decideMode()` (`js/mode.js`) from `/context`. `index.html` is markup + ordered
+  Portrait only. Screens: Dev / Media / Idle / Commit / Question (plus full-screen
+  Details and per-AI Skills modals), chosen by `decideMode()` (`js/mode.js`) from `/context`. `index.html` is markup + ordered
   `<link>`/`<script src>`; `css/` one file per screen/concern (link order = cascade
   order); `js/` files only declare state and functions, `main.js` (loaded last) wires
   the DOM and starts polling. `demo.js` loads first and stubs `fetch` for `?demo=1`.

@@ -39,6 +39,30 @@ if(DEMO){
         ?{active:false,done:true,action:'pr',step:'Opening PR',summary:'Committed 3 chunks, pushed feat/commit-status, opened PR #42 into main.'}
         :{active:true,done:false,action:'pr',step:'Committing'};}
     else if(/\/laptop/.test(u))body={cpu:12,mem:{total:34359738368,free:15032385536},uptime:3*86400+7200,battery:{pct:87,charging:true}};
+    else if(/\/skills/.test(u)){
+      var skip=(Q.get('noskills')||'').split(',').reduce(function(m,k){if(k)m[k.trim()]=1;return m},{});
+      body={byProvider:{
+        antigravity:skip.antigravity?[]:[
+          {name:'commit',description:'Analyze uncommitted changes and group them into atomic Conventional Commits.',source:'user',group:null,runnable:false},
+          {name:'generate-pr',description:'Move local changes to a new branch, commit, push, and open a GitHub PR.',source:'user',group:null,runnable:false},
+          {name:'smart-commit',description:'Split outstanding Git changes into cohesive commits and optionally push or open a PR.',source:'shared',group:null,runnable:false},
+          {name:'easy-commit',description:'One tap: split messy changes into clean commits, push, PR, or merge.',source:'plugin',group:'easy-commit',runnable:true},
+          {name:'chrome-devtools',description:'Use Chrome DevTools via MCP for debugging, performance, and automation.',source:'plugin',group:'chrome-devtools-plugin',runnable:false},
+          {name:'antigravity-guide',description:'Reference and quick guide for Google Antigravity CLI, IDE, and customizations.',source:'builtin',group:null,runnable:false}
+        ],
+        codex:skip.codex?[]:[
+          {name:'audible-agent-notify',description:'Play an audio chime when a long-running agent turn completes.',source:'user',group:null,runnable:false},
+          {name:'caveman',description:'Ultra-compressed communication mode that keeps full technical accuracy.',source:'user',group:null,runnable:false},
+          {name:'smart-commit',description:'Split outstanding Git changes into cohesive commits and optionally push or open a PR.',source:'shared',group:null,runnable:false},
+          {name:'skill-creator',description:'Create and validate new Codex skills.',source:'system',group:null,runnable:false}
+        ],
+        claude:skip.claude?[]:[
+          {name:'easy-commit',description:'Analyze uncommitted changes, split into logical commits, and optionally push, PR, or merge.',source:'user',group:null,runnable:true},
+          {name:'graphify',description:'Build and query a code knowledge graph for faster repository navigation.',source:'user',group:null,runnable:false},
+          {name:'unslop',description:'Audit and clean up AI-generated boilerplate and over-engineered code.',source:'user',group:null,runnable:false}
+        ]
+      }};
+    }
     return Promise.resolve({ok:true,json:function(){return Promise.resolve(body)}});
   };
 }

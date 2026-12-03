@@ -1,6 +1,6 @@
 /* ---- screen mode: which view is shown, auto or pinned ---- */
 var curMode=null;
-function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle'||p==='skills')?p:null}
+function pinned(){var p=DEMO&&Q.get('mode');if(!p)try{p=localStorage.getItem('panelMode')}catch(e){}return(p==='dev'||p==='media'||p==='idle')?p:null}
 var pausedSince=null, PAUSE_HOLD_MS=3*60*1000; // paused browser media keeps the Media screen for 3 min
 function candidate(c){
   if(c&&c.commit&&(c.commit.active||c.commit.done))return 'commit'; // live easy-commit takes over
@@ -17,13 +17,13 @@ function candidate(c){
 function setMode(m){
   if(m===curMode)return;
   curMode=m;
-  ['Dev','Media','Idle','Skills','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
-  if(m==='skills')loadSkills();
+  ['Dev','Media','Idle','Commit','Question'].forEach(function(n){$('v'+n).className='view'+(n.toLowerCase()===m?' on':'')});
+  if((m==='commit'||m==='question')&&typeof closeSkillsModal==='function')closeSkillsModal();
   if(m==='commit')renderCommit();
   if(m==='question')renderQuestion();
   render();
 }
-var MODES=['dev','media','idle','skills'], lastAutoCand=null;
+var MODES=['dev','media','idle'], lastAutoCand=null;
 function syncPinUI(){
   var p=pinned();
   qa('.navbtn.pin').forEach(function(b){
@@ -69,7 +69,7 @@ function bindNav(){
   qa('.navbtn.pin').forEach(function(b){b.onclick=function(e){e.stopPropagation();togglePin()}});
   var swX=null, swY=null;
   $('g').addEventListener('touchstart',function(e){
-    if(e.touches.length!==1||$('mDet').className.indexOf('on')>=0){swX=null;return}
+    if(e.touches.length!==1||$('mDet').className.indexOf('on')>=0||$('mSkills').className.indexOf('on')>=0){swX=null;return}
     swX=e.touches[0].clientX;swY=e.touches[0].clientY;
   },{passive:true});
   $('g').addEventListener('touchend',function(e){
