@@ -9,7 +9,61 @@ function audioUnlock(){
   }catch(e){}
 }
 function bindAudioUnlock(){
-  ['touchstart','mousedown','keydown'].forEach(function(ev){document.addEventListener(ev,audioUnlock,{passive:true})});
+  ['touchstart','mousedown','pointerup','keydown'].forEach(function(ev){document.addEventListener(ev,audioUnlock,{passive:true})});
+}
+
+// Share the phone's audio context with alerts. Cache the two short click sounds.
+var mediaClickBuffers={};
+function vibrateMediaClicks(button,count){
+  try{
+    if(!navigator.vibrate||count<=0)return;
+    if(button){navigator.vibrate(20);return}
+    var pattern=[8];
+    for(var i=1;i<count;i++)pattern.push(14,8);
+    navigator.vibrate(pattern);
+  }catch(e){}
+}
+function playMediaClicks(kind,count){
+  if(count<=0)return;
+  var button=kind==='button';
+  try{
+    if(!aCtx||aCtx.state!=='running')audioUnlock();
+    if(!aCtx||aCtx.state==='closed')return;
+    var buffer=mediaClickBuffers[kind];
+    if(!buffer){
+      var duration=button ? .034 : .012;
+      var length=Math.ceil(aCtx.sampleRate*duration);
+      buffer=aCtx.createBuffer(1,length,aCtx.sampleRate);
+      var data=buffer.getChannelData(0), pitch=button ? 850 : 1650, gain=button ? .24 : .14;
+      for(var i=0;i<length;i++){
+        var t=i/aCtx.sampleRate, decay=1-i/length;
+        data[i]=gain*decay*decay*(Math.sin(2*Math.PI*pitch*t)+.3*Math.sin(2*Math.PI*pitch*2.7*t));
+      }
+      mediaClickBuffers[kind]=buffer;
+    }
+    // Keep fast scrubs audible without stretching a big jump into a long sequence.
+    var start=aCtx.currentTime, spacing=Math.max(.004,Math.min(.018,.14/count));
+    for(var step=0;step<count;step++){
+      var click=aCtx.createBufferSource();click.buffer=buffer;
+      click.connect(aCtx.destination);click.start(start+step*spacing);
+    }
+  }catch(e){}
+}
+function mediaDetents(from,to,max){
+  if(!(max>0)||!Number.isFinite(from)||!Number.isFinite(to))return;
+  function scaled(value,steps){return Math.max(0,Math.min(steps,value*steps/max))}
+  var soundSteps=Math.abs(Math.round(scaled(to,100))-Math.round(scaled(from,100)));
+  var vibrationSteps=Math.abs(Math.floor(scaled(to,20))-Math.floor(scaled(from,20)));
+  playMediaClicks('detent',soundSteps);
+  vibrateMediaClicks(false,vibrationSteps);
+}
+function bindMediaButtonSounds(){
+  $('vMedia').addEventListener('click',function(e){
+    var button=e.target.closest('.cb,.sb,#vMute');
+    if(!button||button.disabled||button.getAttribute('aria-disabled')==='true')return;
+    playMediaClicks('button',1);
+    vibrateMediaClicks(true,1);
+  },true); // The controls stop click propagation after handling their own action.
 }
 function chime(){
   try{if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}

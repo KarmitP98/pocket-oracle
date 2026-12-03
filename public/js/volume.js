@@ -25,6 +25,7 @@ function volSend(body){
     .then(function(r){if(!r.ok)toast('Volume command failed');setTimeout(ctxPoll,500)}).catch(function(){toast('Laptop unreachable')});
 }
 function volSet(l,final){ // update the screen at once, throttle what is sent to the laptop
+  mediaDetents(vol.level,l,100);
   vol.level=l;if(l>0)vol.muted=false;vHold=Date.now()+1500;volPaint();
   var now=Date.now();if(final||now-vSendT>150){vSendT=now;volSend({action:'set',level:l})}
 }
@@ -47,7 +48,7 @@ function bindVolume(){
     volSet(volFromEvent(e),false);
   });
   vs.addEventListener('pointermove',function(e){if(vDrag)volSet(volFromEvent(e),false)});
-  function volEnd(e){if(!vDrag)return;vDrag=false;vs.className='vring';volSet(volFromEvent(e),true)}
+  function volEnd(e){if(!vDrag)return;var level=volFromEvent(e);vDrag=false;vs.className='vring';volSet(level,true)}
   vs.addEventListener('pointerup',volEnd);
   vs.addEventListener('pointercancel',function(){vDrag=false;vs.className='vring'});
   vs.addEventListener('keydown',function(e){
