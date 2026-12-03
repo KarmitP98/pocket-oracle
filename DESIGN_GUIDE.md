@@ -134,7 +134,7 @@ new wrapper class) **before** using it.
 | Role | Size | Example |
 |---|---|---|
 | Idle hero clock | `25vmin` | `.bigclock` |
-| Media now-playing number | `17vmin` | `.nowp .num` |
+| Media now-playing number | `15vmin` | `.nowp .num` |
 | Laptop tile number | `13vmin` | `.t .num` |
 | Header clock | `12vmin` | `.clock` |
 | Ring center / big % | `8.2–11.5vmin` | `.rn .num` |
@@ -214,7 +214,7 @@ adds the white `.sknob` (same look as the volume `.vknob`), and extends the touc
 `2.4vmin` of vertical padding (cancelled by a negative margin so layout is unchanged). It is
 `touch-action:none` and uses pointer events: drag or tap to scrub, the laptop is told once on
 release (`POST /seek`). `.seek.drag` kills the fill's width transition so the bar follows the
-finger. Two `.vb.sb` round buttons (`-10` / `+10`, `11vmin`) flank the "time left" caption.
+finger. Two `.vb.sb` round buttons (`-10` / `+10`, `11vmin`) flank the centered elapsed time above the progress bar, with the "time left" caption centered beneath.
 `role="slider"` + `aria-value*` on `.seek`, `aria-label` on the buttons. Hidden/disabled
 (`.empty` / `.nopos`) when the source reports no length or no position.
 

@@ -13,7 +13,7 @@ body{background:radial-gradient(130% 80% at 20% 0%,#14141c 0%,#07070a 55%,#000 1
 .view.on{display:grid;animation:pop .25s ease-out}
 @keyframes pop{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 #vDev{grid-template-rows:auto 1fr}
-#vMedia{grid-template-rows:auto 1.4fr .6fr auto auto}
+#vMedia{grid-template-rows:auto 1.4fr .6fr auto}
 #vIdle{grid-template-rows:auto 1fr auto}
 .rot{display:none;position:fixed;inset:0;z-index:50;background:#000;color:#8c897e;align-items:center;justify-content:center;font-size:5vmin;text-align:center;padding:8vmin}
 @media (orientation:landscape){.rot{display:flex}.wrap,.modal,.toast{display:none!important}}

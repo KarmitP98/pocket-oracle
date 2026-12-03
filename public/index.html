@@ -68,10 +68,14 @@
     <div class="card row u5 nowp paused" id="mRow">
       <div class="top"><span class="label" id="mState">Now playing</span><span class="eta" id="mDur" style="color:#8c897e;font-weight:500"></span></div>
       <div><div class="mtitle" id="mTitle">Nothing playing</div><div class="msub" id="mSub">&nbsp;</div></div>
-      <div class="num" id="mElap">0:00</div>
-      <div>
+      <div class="mprog">
+        <div class="mtime">
+          <div class="vb sb" id="sBack" role="button" tabindex="0" aria-label="Back 10 seconds">-10</div>
+          <div class="num" id="mElap">0:00</div>
+          <div class="vb sb" id="sFwd" role="button" tabindex="0" aria-label="Forward 10 seconds">+10</div>
+        </div>
         <div class="seek" id="mSeek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuenow="0"><div class="track"><div class="fill" id="mFill"></div></div><div class="sknob"></div></div>
-        <div class="bot" style="margin-top:1.4vmin"><div class="vb sb" id="sBack" aria-label="Back 10 seconds">-10</div><span id="mLeft"></span><div class="vb sb" id="sFwd" aria-label="Forward 10 seconds">+10</div></div>
+        <div class="bot"><span id="mLeft"></span></div>
       </div>
     </div>
     <div class="ctrl u5">
@@ -82,15 +86,11 @@
     <div class="card vol u5" id="volCard">
       <div class="vtop"><span class="label">Volume</span><span class="vnum" id="vNum">--</span></div>
       <div class="vrow">
-        <div class="vb" id="vMute" role="button" tabindex="0" aria-label="Mute or unmute"><svg viewBox="0 0 24 24" id="vIcon"></svg></div>
         <div class="vb" id="vDown" role="button" tabindex="0" aria-label="Volume down">&minus;</div>
         <div class="vslider" id="vSlider" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="vfill"></div><div class="vknob"></div></div>
         <div class="vb" id="vUp" role="button" tabindex="0" aria-label="Volume up">+</div>
+        <div class="vb" id="vMute" role="button" tabindex="0" aria-label="Mute or unmute"><svg viewBox="0 0 24 24" id="vIcon"></svg></div>
       </div>
-    </div>
-    <div class="tiles two">
-      <div class="card t u5 tap det"><div class="hd"><b>5-hour</b></div><div class="num sp5">--</div></div>
-      <div class="card t u7 tap det"><div class="hd"><b>Weekly</b></div><div class="num sp7">--</div></div>
     </div>
   </div>
 
