@@ -1,5 +1,7 @@
-/* ---- laptop Claude asks (multiple-choice questions + permission requests): shown + answered here, the result flows back to the laptop session ---- */
+/* ---- laptop AI asks (Claude, Codex, Antigravity: multiple-choice questions + permission requests): shown + answered here, the result flows back to the laptop session ---- */
 var qId=null, qSel=[], qSending=false, qAnsweredId=null;
+var ASK_NAME={claude:'Claude',codex:'Codex',antigravity:'Antigravity'};
+function askName(k){return ASK_NAME[k&&k.provider]||'Claude'}
 function qComplete(){return qSel.every(function(s){return s.length>0})}
 function askPos(k){ // header line: question count + how many more asks are queued behind this one
   var w=(ctx&&ctx.askWaiting)||0,parts=[];
@@ -21,7 +23,7 @@ function renderQuestion(){
   armAlert(k.id);
   var body=$('qBody'),send=$('qSend');
   body.innerHTML='';body.scrollTop=0;
-  $('qTitle').textContent=k.kind==='permission'?'Permission':'Claude asks';
+  $('qTitle').textContent=k.kind==='permission'?'Permission':askName(k)+' asks';
   if(k.kind==='permission'){send.style.display='none';buildPermission(k,body);return}
   buildQuestions(k,body,send);
 }
@@ -62,7 +64,7 @@ function buildQuestions(k,body,send){
 function buildPermission(k,body){
   var box=document.createElement('div');box.className='qbox';
   var ch=document.createElement('div');ch.className='qchip';ch.textContent=(k.where?k.where+' \u00b7 ':'')+'permission';box.appendChild(ch);
-  var t=document.createElement('div');t.className='qtext';t.textContent='Allow Claude to use '+k.tool+'?';box.appendChild(t);
+  var t=document.createElement('div');t.className='qtext';t.textContent='Allow '+askName(k)+' to use '+k.tool+'?';box.appendChild(t);
   if(k.detail){var c=document.createElement('pre');c.className='qcode';c.textContent=k.detail;box.appendChild(c)}
   (k.options||[]).forEach(function(o,i){ // the laptop dialog's own wording, verbatim
     box.appendChild(mkOpt(o.tone==='deny'?'deny':'allow',(i+1)+'. '+o.label,'',function(){decide(k.id,i)}));
