@@ -3,7 +3,8 @@
 const { sendStatus, readJsonBody } = require('../http-util');
 const { openTaskMgr, mediaKey, openRelogin } = require('../system/actions');
 const helper = require('../system/helper');
-const claude = require('../providers/claude');
+const agy = require('../providers/antigravity');
+const { resolveCurrentWorkspace } = require('../system/workspace');
 const commit = require('../commit/easy-commit');
 
 const SMALL_BODY = 200;
@@ -22,7 +23,10 @@ module.exports = [
   } },
   { method: 'POST', path: '/run-skill', panel: true, handler: (req, res) => {
     readJsonBody(req, SMALL_BODY, (b) => {
-      const result = commit.runEasyCommit(b && b.action, claude.getProjectCwd(), helper.getCtx().app);
+      const provider = (b && b.provider != null) ? b.provider : 'claude';
+      const ctx = helper.getCtx();
+      const cwd = resolveCurrentWorkspace({ agy, focusedProvider: ctx.devProvider });
+      const result = commit.runEasyCommit(b && b.action, cwd, ctx.app, provider);
       sendStatus(res, result.code);
     });
   } },
