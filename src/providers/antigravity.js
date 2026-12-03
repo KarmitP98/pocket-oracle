@@ -8,6 +8,7 @@ const { AGY_BIN, STALE_MS, LAST_AGY_USAGE_FILE } = require('../config');
 const { baseName } = require('../transcripts');
 const { pushSample, etaFor } = require('../eta');
 const activity = require('../activity/antigravity');
+const { cacheWait, createUsagePoll } = require('./usage-poll');
 
 const cache = {
   fiveHour: null, sevenDay: null,
@@ -21,9 +22,12 @@ let agyCwd = null;
 let lastScanAt = 0;
 const hist = [];
 
-try { // load previous agy reading; shown as stale until a fresh statusLine ping arrives
+try { // Reuse a recent reading across restarts, and show older readings as stale.
   const j = JSON.parse(fs.readFileSync(LAST_AGY_USAGE_FILE, 'utf8'));
-  if (j && j.fetchedAt) Object.assign(cache, j, { state: 'ok', message: '' });
+  if (j && j.fetchedAt) {
+    lastAttemptOk = cacheWait(j.fetchedAt) > 0;
+    Object.assign(cache, j, { state: 'ok', message: '' });
+  }
 } catch (_) {}
 
 // Transcript scan; also advances lastActivity to the newest transcript write.
@@ -103,7 +107,7 @@ function applyQuotaEntries(entries, now) {
 }
 
 // `agy usage --json` (CLI v1.5.22+): zero tokens, no conversation started.
-function pollAgy() {
+function refreshUsage() {
   return new Promise((resolve) => {
     execFile(AGY_BIN, ['usage', '--json'], { timeout: 15000, windowsHide: true, maxBuffer: 512 * 1024 }, (err, out, stderr) => {
       if (err) {
@@ -231,4 +235,6 @@ function snapshot() {
 const getCwd = () => agyCwd;
 const getLastActivity = () => cache.lastActivity;
 
-module.exports = { pollAgy, scanActivity, ingestStatus, ingestActivity, snapshot, getCwd, getLastActivity };
+const { poll: pollAgy, nextPollDelay } = createUsagePoll(refreshUsage, () => cache.fetchedAt);
+
+module.exports = { pollAgy, scanActivity, ingestStatus, ingestActivity, snapshot, getCwd, getLastActivity, nextPollDelay };

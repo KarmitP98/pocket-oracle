@@ -2,7 +2,7 @@
 // Wires the HTTP server (loopback only) and the background loops.
 const http = require('http');
 const { URL } = require('url');
-const { PORT, API_URL, POLL_MS } = require('./config');
+const { PORT, API_URL } = require('./config');
 const { handle } = require('./router');
 const { startHelper } = require('./system/helper');
 const claudeActivity = require('./activity/claude');
@@ -27,8 +27,8 @@ function start() {
     };
     scan(); setInterval(scan, 60000);
     loop(claude.poll, claude.nextPollDelay);
-    loop(codex.pollCodex, () => POLL_MS);
-    loop(agy.pollAgy, () => POLL_MS);
+    loop(codex.pollCodex, codex.nextPollDelay);
+    loop(agy.pollAgy, agy.nextPollDelay);
   });
   return server;
 }
