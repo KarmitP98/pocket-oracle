@@ -8,7 +8,7 @@ const { URL } = require('url');
 const { API_URL, POLL_MS, STALE_MS, CRED_PATH, LAST_USAGE_FILE } = require('../config');
 const { forEachClaudeTranscript, projectOf, baseName } = require('../transcripts');
 const { isScratchPath } = require('../system/workspace');
-const { sampleEta } = require('../eta');
+const { sampleEta, etaFor } = require('../eta');
 const { getActivity } = require('../activity/claude');
 const { cacheWait, createUsagePoll } = require('./usage-poll');
 
@@ -23,6 +23,9 @@ let lastAttemptOk = false;
 let backoffMs = 0;
 let projectCwd = null; // cwd of the newest Claude transcript: the active project repo
 const hist = [];
+// statusLine pushes (hooks/claude-status-hook.js) stand in for API polls while they keep arriving.
+const STATUSLINE_FRESH_MS = 15 * 60000;
+let statuslineAt = 0, sampleAt = 0, persistAt = 0;
 
 try { // Reuse a recent reading across restarts, and show older readings as stale.
   const j = JSON.parse(fs.readFileSync(LAST_USAGE_FILE, 'utf8'));
@@ -91,7 +94,40 @@ function newestActivity() {
 async function poll() {
   const act = newestActivity();
   cache.lastActivity = act.iso; cache.project = act.project; projectCwd = act.cwd;
+  if (statuslineWait() > 0) return Promise.resolve(); // fresh statusLine reading: skip the API call
   return usagePoll.poll();
+}
+
+const statuslineWait = () => Math.max(0, statuslineAt + STATUSLINE_FRESH_MS - Date.now());
+
+function persist() {
+  try { // remember last good reading so a restart doesn't blank the panel (numbers only, no token)
+    fs.writeFileSync(LAST_USAGE_FILE, JSON.stringify({ fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
+      fetchedAt: cache.fetchedAt, breakdown: cache.breakdown, models: cache.models, eta: cache.eta }));
+  } catch (_) {}
+}
+
+// Claude Code hands every statusLine command rate_limits { five_hour, seven_day: { used_percentage, resets_at (epoch s) } }.
+function ingestStatusline(b) {
+  const rl = b && typeof b === 'object' ? b.rate_limits : null;
+  if (!rl || typeof rl !== 'object') return false;
+  const win = (w) => {
+    if (!w || typeof w.used_percentage !== 'number' || !Number.isFinite(w.used_percentage)) return null;
+    const r = typeof w.resets_at === 'number' && Number.isFinite(w.resets_at) && w.resets_at > 0 ? new Date(w.resets_at * 1000).toISOString() : null;
+    return { u: Math.max(0, Math.min(100, w.used_percentage)), r };
+  };
+  const f = win(rl.five_hour), s = win(rl.seven_day);
+  if (!f && !s) return false;
+  if (f) { cache.fiveHour = f.u; cache.resets.fiveHour = f.r; }
+  if (s) { cache.sevenDay = s.u; cache.resets.sevenDay = s.r; }
+  const now = Date.now();
+  cache.fetchedAt = new Date(now).toISOString();
+  statuslineAt = now;
+  if (now - sampleAt >= 60000) { sampleAt = now; cache.eta = sampleEta(hist, cache.fiveHour, cache.sevenDay, cache.resets); }
+  else cache.eta = etaFor(hist, cache.fiveHour, cache.sevenDay, cache.resets);
+  cache.state = 'ok'; cache.message = ''; lastAttemptOk = true; backoffMs = 0;
+  if (now - persistAt >= 60000) { persistAt = now; persist(); }
+  return true;
 }
 
 async function refreshUsage() {
@@ -126,10 +162,7 @@ async function refreshUsage() {
       .filter(Boolean);
     cache.eta = sampleEta(hist, f.u, s.u, cache.resets);
     cache.state = 'ok'; cache.message = ''; lastAttemptOk = true; backoffMs = 0;
-    try { // remember last good reading so a restart doesn't blank the panel (numbers only, no token)
-      fs.writeFileSync(LAST_USAGE_FILE, JSON.stringify({ fiveHour: cache.fiveHour, sevenDay: cache.sevenDay, resets: cache.resets,
-        fetchedAt: cache.fetchedAt, breakdown: cache.breakdown, models: cache.models, eta: cache.eta }));
-    } catch (_) {}
+    persist();
   } catch (e) {
     cache.state = 'error'; cache.message = String(e.message || e); lastAttemptOk = false;
   }
@@ -143,12 +176,13 @@ function snapshot() {
     fetchedAt: cache.fetchedAt, lastActivity: cache.lastActivity, project: cache.project,
     breakdown: cache.breakdown, models: cache.models, activity: getActivity(), eta: cache.eta,
     state: cache.state, message: cache.message,
-    stale: !lastAttemptOk || age > STALE_MS,
+    stale: !lastAttemptOk || age > (statuslineWait() > 0 ? STATUSLINE_FRESH_MS : STALE_MS),
   };
 }
 
 const getProjectCwd = () => projectCwd;
 const getLastActivity = () => cache.lastActivity;
 const usagePoll = createUsagePoll(refreshUsage, () => cache.fetchedAt, () => backoffMs || POLL_MS);
+const nextPollDelay = () => Math.max(usagePoll.nextPollDelay(), statuslineWait());
 
-module.exports = { poll, snapshot, getProjectCwd, getLastActivity, nextPollDelay: usagePoll.nextPollDelay };
+module.exports = { poll, snapshot, ingestStatusline, getProjectCwd, getLastActivity, nextPollDelay };
