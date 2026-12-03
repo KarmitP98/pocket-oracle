@@ -158,6 +158,11 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
       `run_command`. Antigravity has no permission event, so EVERY `run_command` waits for
       the phone; Yes = `auto_approve` (still honors user deny rules), No = `deny`, anything
       else = `allow` (Antigravity's normal policy / laptop prompt). Always prints a decision.
+- **Claude statusLine push** (`hooks/claude-status-hook.js`, `installers/install-claude-statusline.js`, `src/routes/claude.js`):
+  Claude Code passes `rate_limits.five_hour/seven_day` (`used_percentage`, `resets_at`) to every statusLine command. The installer wraps
+  the user's existing statusLine command (kept as base64 in the wrapper's args; `--uninstall` restores it) so the wrapper POSTs those
+  numbers to `/claude-status`, then runs the original unchanged. While a push is under 15 min old the API poll below is skipped;
+  it remains the fallback (Claude idle / not wrapped) and the only source of `breakdown`/`models`.
 - **Usage** (`src/providers/claude.js` `poll`): GETs undocumented `/api/oauth/usage` with the Claude Code
   OAuth token. Token comes from `CLAUDE_CODE_OAUTH_TOKEN` env or
   `~/.claude/.credentials.json` (`claudeAiOauth.accessToken`). Never refreshes,
@@ -208,7 +213,7 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 - **No build step.** `public/` is served verbatim from a fixed allowlist; plain
   `<link>`/`<script src>` (no ES modules) so demo mode (`?demo=1`) keeps working
   without a server, including from `file://`. One concern per file, server and UI alike.
-- Moving `hooks/` changes the absolute hook paths: re-run all three installers (`install-question-hook.js`, `install-codex-ask-hook.js`, `install-agy-hooks.js`) afterwards.
+- Moving `hooks/` changes the absolute hook paths: re-run all four installers (`install-question-hook.js`, `install-codex-ask-hook.js`, `install-agy-hooks.js`, `install-claude-statusline.js`) afterwards.
 - Runtime files `.last-usage.json`, `.last-agy-usage.json`, and `.vol-cmd.json` are gitignored state, not
   config. `mockups/` is old landscape design exploration, also gitignored.
 

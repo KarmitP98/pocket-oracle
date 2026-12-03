@@ -9,6 +9,7 @@ const ROUTES = [
   ...require('./routes/actions'),
   ...require('./routes/asks'),
   ...require('./routes/antigravity'),
+  ...require('./routes/claude'),
   ...require('./routes/status'),
 ];
 const table = new Map(ROUTES.map((r) => [r.method + ' ' + r.path, r]));
