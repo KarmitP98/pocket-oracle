@@ -9,9 +9,16 @@ const CLAUDE_DIR = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude');
 const CODEX_DIR = process.env.CODEX_DIR || path.join(os.homedir(), '.codex');
 const AGENTS_DIR = process.env.AGENTS_DIR || path.join(os.homedir(), '.agents');
 const GEMINI_DIR = process.env.GEMINI_DIR || path.join(os.homedir(), '.gemini');
+// Loopback by default (phone via adb reverse). LAN=1 (or HOST=0.0.0.0) opts in to serving the local network.
+const HOST = process.env.HOST || (process.env.LAN === '1' ? '0.0.0.0' : '127.0.0.1');
+const IS_LOOPBACK_HOST = HOST === '127.0.0.1' || HOST === '::1' || HOST === 'localhost';
 
 module.exports = {
   PORT: Number(process.env.PORT || 8080),
+  HOST,
+  IS_LOOPBACK_HOST,
+  AUTH_MODE: process.env.AUTH_MODE || 'none', // only 'none' today; see src/auth.js
+  CORS_ORIGIN: process.env.CORS_ORIGIN || (IS_LOOPBACK_HOST ? '' : '*'),
   API_URL: process.env.USAGE_API_URL || 'https://api.anthropic.com/api/oauth/usage',
   POLL_MS,
   STALE_MS: 3 * POLL_MS,

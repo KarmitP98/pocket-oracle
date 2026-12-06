@@ -60,9 +60,9 @@ function questionClear(req, res) {
 }
 
 module.exports = [
-  { method: 'POST', path: '/question', panel: true, handler: question },
-  { method: 'POST', path: '/permission', panel: true, handler: permission },
+  { method: 'POST', path: '/question', panel: true, local: true, handler: question },
+  { method: 'POST', path: '/permission', panel: true, local: true, handler: permission },
   { method: 'POST', path: '/answer', panel: true, handler: answer },
   { method: 'POST', path: '/decide', panel: true, handler: decide },
-  { method: 'POST', path: '/question-clear', panel: true, handler: questionClear },
+  { method: 'POST', path: '/question-clear', panel: true, local: true, handler: questionClear },
 ];

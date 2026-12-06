@@ -159,7 +159,18 @@ function dedupeAndSort(items) {
   return out;
 }
 
+// Skills change rarely; a short cache keeps clients that poll /skills from rescanning the disk on every request.
+const CACHE_MS = 30000;
+let cached = null, cachedAt = 0;
+
 function listSkillsByProvider() {
+  if (cached && Date.now() - cachedAt < CACHE_MS) return cached;
+  cached = scanAllSkills();
+  cachedAt = Date.now();
+  return cached;
+}
+
+function scanAllSkills() {
   const agentsSkills = path.join(AGENTS_DIR, 'skills');
 
   const claudeItems = scanSkillDir(path.join(CLAUDE_DIR, 'skills'), 'user', null, false);

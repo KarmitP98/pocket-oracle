@@ -10,17 +10,20 @@ const { laptopStats } = require('../system/laptop');
 const { listSkillsByProvider } = require('../system/skills');
 const commit = require('../commit/easy-commit');
 const queue = require('../asks/queue');
-const contextClients = new Set();
+const events = require('../events');
 let gitSnapshot = { claude: null, antigravity: null };
 let gitRefreshAt = 0;
 let gitRefresh = null;
 
 // Legacy top-level Claude fields plus every provider under `providers`; ?provider=codex returns Codex alone.
-function data(req, res, query) {
-  const codexData = codex.snapshot();
-  if (query.get('provider') === 'codex') { sendJson(res, codexData); return; }
+function usageSnapshot() {
   const claudeData = claude.snapshot();
-  sendJson(res, { ...claudeData, providers: { claude: claudeData, codex: codexData, antigravity: agy.snapshot() } });
+  return { ...claudeData, providers: { claude: claudeData, codex: codex.snapshot(), antigravity: agy.snapshot() } };
+}
+
+function data(req, res, query) {
+  if (query.get('provider') === 'codex') { sendJson(res, codex.snapshot()); return; }
+  sendJson(res, usageSnapshot());
 }
 
 function contextSnapshot() {
@@ -50,13 +53,7 @@ function contextSnapshot() {
   };
 }
 
-function publishContext() {
-  const event = 'data: ' + JSON.stringify(contextSnapshot()) + '\n\n';
-  for (const res of contextClients) {
-    if (res.destroyed || res.writableEnded) { contextClients.delete(res); continue; }
-    try { res.write(event); } catch (_) { contextClients.delete(res); }
-  }
-}
+const publishContext = () => events.publish('context');
 
 function refreshGit() {
   if (gitRefresh || Date.now() - gitRefreshAt < 10000) return;
@@ -80,26 +77,26 @@ function context(req, res) {
   refreshGit();
 }
 
+// Legacy phone stream: bare `data:` context events. New clients use /api/v1/stream (src/routes/stream.js).
 function contextEvents(req, res) {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-  });
-  res.write('retry: 1000\n\n');
-  contextClients.add(res);
-  res.write('data: ' + JSON.stringify(contextSnapshot()) + '\n\n');
+  events.subscribe(req, res, ['context'], false);
   refreshGit();
-  req.on('close', () => contextClients.delete(res));
 }
 
-const keepAlive = setInterval(() => {
-  for (const res of contextClients) {
-    if (res.destroyed || res.writableEnded) contextClients.delete(res);
-    else res.write(': keepalive\n\n');
-  }
-}, 25000);
-if (keepAlive.unref) keepAlive.unref();
+// Laptop vitals are sampled only while someone streams them.
+let laptopLast, laptopTimer = null;
+function sampleLaptop() {
+  laptopStats().then((s) => { laptopLast = s; events.publish('laptop', s); }).catch(() => {});
+}
+
+events.register('context', contextSnapshot, { onFirst: refreshGit });
+events.register('usage', usageSnapshot);
+events.register('laptop', () => laptopLast, {
+  onFirst: () => { sampleLaptop(); laptopTimer = setInterval(sampleLaptop, 5000); },
+  onLast: () => { clearInterval(laptopTimer); laptopTimer = null; },
+});
+events.register('asks', () => { queue.expire(); return queue.head(); });
+queue.onChange(() => { events.publish('asks'); publishContext(); });
 
 function skills(req, res) {
   sendJson(res, listSkillsByProvider());
