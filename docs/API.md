@@ -107,3 +107,14 @@ are sent (unchanged behaviour).
 `src/auth.js` exports `authorize(req, route, query)`, called once per request before any route runs.
 `AUTH_MODE=none` allows everything. A future `token` mode would check `Authorization: Bearer <token>`
 (or `?token=` for `EventSource`, which cannot set headers) and return 401 otherwise; no route code changes.
+
+## Home Assistant
+
+An optional Home Assistant package and wall dashboard live in `ha/`; see [`ha/README.md`](../ha/README.md).
+It polls three endpoints from this API, so LAN mode (or `127.0.0.1` for a same-machine HA) must be reachable:
+
+- `GET /api/v1/data` every 60 s (usage for Claude, Codex, Antigravity)
+- `GET /api/v1/laptop` every 30 s (CPU, memory, battery, uptime)
+- `GET /api/v1/context` every 15 s (app, media, volume, git, asks)
+
+The HA controls call `POST /api/v1/volume` and `POST /api/v1/media` with `X-Panel: 1`.

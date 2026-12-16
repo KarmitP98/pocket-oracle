@@ -54,6 +54,8 @@ a live `node server.js`.
 
 ## Architecture
 
+`ha/` holds optional Home Assistant YAML (rest sensors, controls, Laptop wall dashboard); see ha/README.md.
+
 Three processes, data flows one direction toward the phone:
 
 ```
@@ -151,12 +153,12 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
     Shared plumbing lives in `hooks/ask-client.js`. Neither AI lets a hook inject a tool
     result, so a phone ANSWER to a question is returned as a PreToolUse DENY whose reason
     carries the user's choices (the model reads it in place of the tool result).
-    - Codex (`hooks/codex-ask-hook.js`, `node installers/install-codex-ask-hook.js` into
-      `~/.codex/hooks.json`; run `/hooks` in Codex once to trust them): `pre`/`post` on
     Unlike Claude Code, both HIDE their own laptop prompt while a hook runs, so `src/routes/asks.js`
     only holds their asks while the user is AWAY (locked, or idle >= 120s, the phone's Idle rule).
     At the laptop it answers 204 at once and the native CLI/IDE prompt shows; held asks are
     released (204) the moment the user comes back. Unknown state (helper down) holds as before.
+    - Codex (`hooks/codex-ask-hook.js`, `node installers/install-codex-ask-hook.js` into
+      `~/.codex/hooks.json`; run `/hooks` in Codex once to trust them): `pre`/`post` on
       `request_user_input`, `perm` on PermissionRequest. Codex accepts only allow/deny
       there (`updatedPermissions` fails closed), so the phone offers just Yes / No.
     - Antigravity (`hooks/agy-ask-hook.js`, PreToolUse group `pocket-oracle-ask` added by
