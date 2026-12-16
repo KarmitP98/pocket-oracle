@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Oracle - Laptop</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/header.css">
+<link rel="stylesheet" href="css/usage.css">
+<link rel="stylesheet" href="css/dashboard.css">
+</head><body class="dash">
+<main id="dash">
+  <div class="dtop">
+    <header class="card dbar">
+      <div class="dtitle">Pocket Oracle<small>Laptop</small></div>
+      <div class="dclockbox"><div class="dclk" id="dClk">--:--</div><div class="ddate" id="dDate">&nbsp;</div></div>
+      <div class="dstat">
+        <div class="dconn" id="dConn" role="status"><span class="dot" id="dDot"></span><span id="dUpd">loading&hellip;</span></div>
+        <div class="dapp"><b id="dApp">&nbsp;</b><span id="dState">&nbsp;</span></div>
+      </div>
+    </header>
+    <section class="card crit dask" id="dAsk" role="status" aria-live="polite" aria-label="Waiting for an answer" hidden>
+      <span class="dasklbl" id="dAskWho">Asks</span>
+      <span class="dasktxt" id="dAskTxt">&nbsp;</span>
+      <span class="chip bad" id="dAskN" hidden></span>
+    </section>
+  </div>
+
+  <div class="dusage">
+    <section class="card dcard ucard" id="u_claude" aria-label="Claude Code usage">
+      <div class="dhd"><b>Claude Code</b><span class="chip" id="st_claude">&nbsp;</span></div>
+      <div class="dpair">
+        <div class="dm u5"><div class="ringHost" data-n="claude5"></div><div class="dlbl">5-hour</div><div class="dsub" id="s_claude5">&nbsp;</div></div>
+        <div class="dm u7"><div class="ringHost" data-n="claude7"></div><div class="dlbl">Weekly</div><div class="dsub" id="s_claude7">&nbsp;</div></div>
+      </div>
+    </section>
+    <section class="card dcard ucard" id="u_codex" aria-label="Codex usage">
+      <div class="dhd"><b>Codex</b><span class="chip" id="st_codex">&nbsp;</span></div>
+      <div class="dpair">
+        <div class="dm u5"><div class="ringHost" data-n="codex5"></div><div class="dlbl">5-hour</div><div class="dsub" id="s_codex5">&nbsp;</div></div>
+        <div class="dm u7"><div class="ringHost" data-n="codex7"></div><div class="dlbl">Weekly</div><div class="dsub" id="s_codex7">&nbsp;</div></div>
+      </div>
+    </section>
+    <section class="card dcard ucard" id="u_antigravity" aria-label="Antigravity usage">
+      <div class="dhd"><b>Antigravity</b><span class="chip" id="st_antigravity">&nbsp;</span></div>
+      <div class="dpair">
+        <div class="dm u5"><div class="ringHost" data-n="antigravity5"></div><div class="dlbl">5-hour</div><div class="dsub" id="s_antigravity5">&nbsp;</div></div>
+        <div class="dm u7"><div class="ringHost" data-n="antigravity7"></div><div class="dlbl">Weekly</div><div class="dsub" id="s_antigravity7">&nbsp;</div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="dlow">
+    <section class="card dcard lap" id="vB" aria-label="Battery">
+      <div class="dhd"><b>Battery</b></div>
+      <div class="num dnum" id="nB">--</div>
+      <div class="track"><div class="fill" id="fB"></div></div>
+      <div class="dsub" id="bNote">&nbsp;</div>
+    </section>
+    <section class="card dcard cpu" id="vC" aria-label="CPU">
+      <div class="dhd"><b>CPU</b></div>
+      <div class="num dnum" id="nC">--</div>
+      <div class="track"><div class="fill" id="fC"></div></div>
+      <div class="dsub" id="cNote">&nbsp;</div>
+    </section>
+    <section class="card dcard mem" id="vM" aria-label="Memory">
+      <div class="dhd"><b>Memory</b></div>
+      <div class="num dnum" id="nM">--</div>
+      <div class="track"><div class="fill" id="fM"></div></div>
+      <div class="dsub" id="mNote">&nbsp;</div>
+    </section>
+    <section class="card dcard u5" id="dMedia" aria-label="Now playing">
+      <div class="dhd"><b>Now playing</b><span class="chip" id="mState">&nbsp;</span></div>
+      <div class="dmtitle" id="mTitle">Nothing playing</div>
+      <div class="dsub" id="mSub">&nbsp;</div>
+      <div class="num dtime" id="mElap">0:00</div>
+      <div class="track"><div class="fill" id="mFill"></div></div>
+      <div class="dchips"><span class="chip" id="vChip">Volume --</span><span class="chip" id="micChip">Mic --</span></div>
+    </section>
+    <section class="card dcard" id="dDev" aria-label="Dev">
+      <div class="dhd"><b>Dev</b><span class="chip" id="devProv">&nbsp;</span></div>
+      <div class="dmtitle" id="gBranch">No repo</div>
+      <div class="dchips"><span class="chip" id="gDirty">&nbsp;</span><span class="chip" id="gSync">&nbsp;</span></div>
+      <div class="dsub" id="gCommit">&nbsp;</div>
+    </section>
+  </div>
+</main>
+<script src="js/demo.js"></script>
+<script src="js/constants.js"></script>
+<script src="js/util.js"></script>
+<script src="js/rings.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/live-reload.js"></script>
+</body></html>

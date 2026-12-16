@@ -137,6 +137,20 @@
 
   .demo-card{padding:22px 26px;display:flex;flex-direction:column;gap:12px;max-width:420px}
   .demo-card .num{font-size:56px}
+
+  /* landscape laptop dashboard exception miniature (layout diagram; real page sizes in vmin of viewport height) */
+  .dash{aspect-ratio:16/9;max-width:760px;border:1px solid #20202a;border-radius:12px;padding:12px;display:grid;gap:8px;
+        grid-template-rows:auto 1fr auto auto;background:radial-gradient(130% 80% at 20% 0%,#14141c 0%,#07070a 55%,#000 100%)}
+  .dash .card{border-radius:10px;padding:8px 10px}
+  .dash .bar{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#b3b0a4}
+  .dash .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .dash .row4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .dash .ucard{display:flex;align-items:center;justify-content:space-around;gap:6px}
+  .dash .ring{width:64px;height:64px}
+  .dash .rn .num{font-size:15px}
+  .dash .ban{border-color:#6fd0ff;font-size:11px;color:#6fd0ff}
+  .dash .tag{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:#b3b0a4;font-weight:700}
+  .dash .cell{font-size:11px;color:#8c897e}
   .typ{display:flex;flex-direction:column;gap:10px}
   .typ .row{display:flex;align-items:baseline;gap:16px;border-bottom:1px solid #16161c;padding-bottom:10px}
   .typ .row .sz{font-size:11px;color:#8c897e;font-family:ui-monospace,monospace;min-width:72px}
@@ -147,7 +161,7 @@
   <h1>Pocket Oracle — Design Showcase</h1>
   <p class="lede">Live reference for the <code>usage-panel</code> UI. Every token below is copied verbatim from
   <code>public/</code>. Read <code>DESIGN_GUIDE.md</code> first; this page is the visual half of the same system.
-  Dark OLED base, glass cards, gradient numbers, per-metric accents, <code>vmin</code> sizing, portrait only.</p>
+  Dark OLED base, glass cards, gradient numbers, per-metric accents, <code>vmin</code> sizing, portrait only (one exception: the read-only landscape laptop dashboard).</p>
 </header>
 <main>
 
@@ -281,6 +295,27 @@
       <div class="qopt deny">4. No</div>
     </div>
     <p class="note">Selected = <span class="mono">#6fd0ff</span> ring. Permission allow/deny use the solid semantic greens/reds.</p>
+  </section>
+
+  <section>
+    <h2>Exception: landscape laptop dashboard</h2>
+    <div class="dash" aria-label="Laptop dashboard layout diagram">
+      <div class="bar"><span class="label" style="font-size:11px">Pocket Oracle</span><span><span class="dot ok"></span>live</span></div>
+      <div class="row3">
+        <div class="card ucard"><div class="u5"><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="rb" cx="50" cy="50" r="44"/><circle class="rf" cx="50" cy="50" r="44" stroke="#ff8a5c" style="stroke-dasharray:144 277"/></svg><div class="rn"><span class="num">52<small>%</small></span></div></div><div class="tag" style="text-align:center">5h</div></div>
+          <div class="u7"><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="rb" cx="50" cy="50" r="44"/><circle class="rf" cx="50" cy="50" r="44" stroke="#4fb3ff" style="stroke-dasharray:47 277"/></svg><div class="rn"><span class="num">17<small>%</small></span></div></div><div class="tag" style="text-align:center">Weekly</div></div></div>
+        <div class="card ucard cell">Codex &middot; 5h + weekly rings</div>
+        <div class="card ucard cell">Antigravity &middot; 5h + weekly rings</div>
+      </div>
+      <div class="row4">
+        <div class="card cell lap">Battery <span class="num" style="font-size:18px">87<small>%</small></span></div>
+        <div class="card cell cpu">CPU <span class="num" style="font-size:18px">12<small>%</small></span></div>
+        <div class="card cell mem">Memory <span class="num" style="font-size:18px">56<small>%</small></span></div>
+        <div class="card cell u5">Now playing<div class="track" style="height:8px;margin:6px 0 0"><div class="fill" style="width:38%"></div></div></div>
+      </div>
+      <div class="card ban">Conditional asks banner &middot; shown only while an ask is pending</div>
+    </div>
+    <p class="note">Read-only, landscape, one page only (<span class="mono">public/dashboard.html</span>). Layout diagram: top bar, three usage cards (5h + weekly rings), vitals row, now playing, dev, conditional asks banner. Uses only <span class="mono">.card</span> / <span class="mono">.num</span> / <span class="mono">.ring</span> / <span class="mono">.track</span> and existing accents. Real page is <span class="mono">vmin</span>-sized (1vmin = 1% of viewport height, so type is smaller than on the phone) and must not scroll at 1366x768 or 1920x1080.</p>
   </section>
 
   <section>

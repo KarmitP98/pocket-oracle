@@ -9,6 +9,8 @@
 The UI lives in [`public/`](public/): markup in `public/index.html`, styles in `public/css/`
 (one file per screen or concern), behavior in `public/js/` (one file per concern, plain
 `<script src>` loaded in order, `main.js` last). No framework, no build, no npm, ES5-style JS.
+The one exception page is the read-only landscape laptop dashboard (§6.14): `public/dashboard.html`,
+`public/css/dashboard.css`, `public/js/dashboard.js`, served at `/dashboard`.
 This guide exists so that stays coherent as it grows.
 
 ---
@@ -18,7 +20,8 @@ This guide exists so that stays coherent as it grows.
 > A glanceable, **dark OLED dashboard** for an old phone propped beside a laptop:
 > deep-black background, **glass cards** that float on it, metrics rendered as
 > **glowing gradient numbers and rings**, each metric owning one **accent color**,
-> everything sized in **`vmin`** so it scales to any phone, portrait only.
+> everything sized in **`vmin`** so it scales to any phone, portrait only (the single
+> exception is the read-only landscape laptop dashboard, §2 item 3 / §6.14).
 
 Legibility from across a desk beats density. Calm by default; only trouble
 (hot usage, low battery, a waiting ask) is allowed to shout.
@@ -36,8 +39,14 @@ These come from the project and override any design preference.
    so `file://` demo keeps working). Link order is the cascade order; keep it. JS files
    only declare functions and state; DOM wiring and start-up run from `main.js`, loaded
    last. Nothing is fetched from outside `public/`.
-3. **Portrait only.** Landscape shows the rotate-me overlay. Never design a
-   landscape layout.
+3. **Portrait only, one scoped exception.** The phone UI (`public/index.html`) is portrait
+   only; landscape shows the rotate-me overlay. Never design a landscape phone layout.
+   The single exception is the read-only laptop dashboard `public/dashboard.html`
+   (§6.14), which is landscape and must: size in `vmin` (in landscape `1vmin` = 1% of
+   viewport **height**, so type and gaps are sized smaller than on the phone); use only
+   existing tokens/components (`.card`, `.num`, `.ring`, `.track`, accent families,
+   status colors); honour `?demo=1` and `prefers-reduced-motion`; and fit with no
+   scrolling at 1366x768 and 1920x1080.
 4. **`vmin` is the unit.** In portrait `1vmin` = 1% of screen width. Use it for
    every size — padding, font-size, gaps, radii, strokes. Pixels are allowed ONLY
    for hairline borders (`1px`) and `99px` pill radii.
@@ -253,6 +262,27 @@ buttons (`3.1vmin` `#ece9df`):
 - **Live (`ctx.mic`)**: shows a pulsing `.dot.bad` (`#ff5d5d`) and the active input device name.
 - **Device selector**: long-pressing (`450ms`) opens `#avDrop` / `.avpop` listing output/input `.avopt` buttons (`.avopt.on` uses `#6fd0ff` border & text).
 
+### 6.14 Laptop dashboard page — `public/dashboard.html` (landscape exception)
+Read-only, landscape, served at `/dashboard`; files `public/dashboard.html`,
+`public/css/dashboard.css` (scoped to `body.dash`, linked after `base`/`header`/`usage`),
+`public/js/dashboard.js`. Obeys §2 item 3: `vmin` only (1vmin = 1% of viewport height),
+existing tokens only, no scroll at 1366x768 / 1920x1080, `?demo=1` + reduced-motion intact.
+Structure (`#dash` grid, rows `auto / 1.25fr / 1fr`):
+
+| Region | Contents | Classes |
+|---|---|---|
+| Top bar | title, clock + date, connection dot/status, foreground app | `.dtop` `.card.dbar` `.dtitle` `.dclk` `.ddate` `.dstat` `.dconn` `.dapp` |
+| Asks banner (conditional, `hidden` unless an ask is pending) | provider + ask text + waiting count | `.card.crit.dask` `.dasklbl` `.dasktxt` |
+| Usage row (3 cards) | Claude Code / Codex / Antigravity, each a 5-hour `.u5` + Weekly `.u7` `.ring` with sub-caption | `.dusage` `.dcard.ucard` `.dhd` `.dpair` `.dm` `.dlbl` `.dsub` |
+| Vitals + media + dev row | Battery `.lap`, CPU `.cpu`, Memory `.mem` (`.num` + `.track`), Now playing `.u5`, Dev (branch, dirty/sync chips) | `.dlow` `.dcard` `.dnum` `.dtime` `.dmtitle` `.dchips` |
+
+New classes are layout/size wrappers only: `.dcard` (a `.card` variant, `3vmin` radius,
+`1.8vmin 2.2vmin` padding), `.chip` (small `99px` pill, `1px #34343f` border, `.warn` `#f5b942`
+/ `.bad` `#ff6b6b`; hidden when empty). Rings, numbers, tracks and glass fill are the
+existing §6.1–6.3 components. Type is smaller than the §4 phone scale because
+landscape `vmin` is height-based (hero clock `5vmin`, ring number `4.2vmin`, labels
+`1.4–1.8vmin`).
+
 ---
 
 ## 7. Motion
@@ -292,7 +322,7 @@ Copy this into your reasoning and satisfy every line:
 - [ ] Reused an existing accent family (§3.4) or added a new documented row first.
 - [ ] Reused `.card` / `.num` / `.ring` / `.track` / `.toast` rather than hand-rolling.
 - [ ] Sized in `vmin` (px only for 1px borders / 99px pills).
-- [ ] Portrait layout only; works in `?demo=1`.
+- [ ] Portrait layout, or the landscape laptop dashboard exception (§2 item 3, no scroll at 1366x768 and 1920x1080); works in `?demo=1`.
 - [ ] Any motion degrades under `prefers-reduced-motion`.
 - [ ] Icon controls have `aria-label`; focus outline intact.
 - [ ] New CSS/JS sits in the matching `public/css` / `public/js` file (or a new one linked in `index.html`); no build step, no external asset.
