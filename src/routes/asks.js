@@ -5,14 +5,34 @@
 const { sendStatus, readJsonBody } = require('../http-util');
 const { normalizeQuestions, validateAnswers, normalizePermission, normalizeProvider } = require('../asks/validate');
 const queue = require('../asks/queue');
+const helper = require('../system/helper');
+
+// Codex and Antigravity hide their own laptop prompt while a hook runs (Claude Code shows it alongside), so their asks
+// are only held for the phone while the user is away. At the laptop (unlocked, input within the phone's Idle threshold)
+// they get an immediate 204 and the hook falls open to the AI's native prompt. Unknown state (helper down) holds as before.
+const AWAY_IDLE_SEC = 120; // same as IDLE_SEC in public/js/constants.js
+function atLaptop() {
+  const fg = helper.getForegroundContext();
+  return !!fg && !fg.locked && helper.getCtx().idleSec < AWAY_IDLE_SEC;
+}
+const nativeWhileHeld = (it) => it.provider !== 'claude';
+
+// Back at the laptop: release held Codex/Antigravity asks so their native prompt appears (and the phone clears).
+helper.onContext(() => {
+  if (!atLaptop()) return;
+  let it;
+  while ((it = queue.find(nativeWhileHeld))) queue.finish(it, 204);
+});
 
 function question(req, res) {
   readJsonBody(req, 64 * 1024, (b) => {
     const questions = b && typeof b.id === 'string' && b.id.length <= 200 ? normalizeQuestions(b.questions) : null;
     if (!questions) { sendStatus(res, 400); return; }
+    const provider = normalizeProvider(b.provider);
+    if (provider !== 'claude' && atLaptop()) { sendStatus(res, 204); return; }
     queue.expire();
     if (!queue.canAccept(b.id)) { sendStatus(res, 409); return; }
-    queue.hold({ id: b.id, kind: 'question', provider: normalizeProvider(b.provider), questions, since: Date.now(), res }, res);
+    queue.hold({ id: b.id, kind: 'question', provider, questions, since: Date.now(), res }, res);
   });
 }
 
@@ -20,9 +40,11 @@ function permission(req, res) {
   readJsonBody(req, 16 * 1024, (b) => {
     const perm = normalizePermission(b);
     if (!perm) { sendStatus(res, 400); return; }
+    const provider = normalizeProvider(b.provider);
+    if (provider !== 'claude' && atLaptop()) { sendStatus(res, 204); return; }
     queue.expire();
     if (!queue.canAccept(b.id)) { sendStatus(res, 409); return; }
-    queue.hold(Object.assign({ id: b.id, kind: 'permission', provider: normalizeProvider(b.provider), since: Date.now(), res }, perm), res);
+    queue.hold(Object.assign({ id: b.id, kind: 'permission', provider, since: Date.now(), res }, perm), res);
   });
 }
 

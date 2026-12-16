@@ -5,6 +5,8 @@
 // Codex hooks can't inject a tool result, so a phone answer to request_user_input is delivered as a PreToolUse DENY whose
 // reason carries the user's choices (the model reads the reason in place of the tool result). Codex's PermissionRequest
 // accepts only allow/deny (updatedPermissions fails closed), so the phone offers just "Yes" and "No".
+// Codex hides its own prompt while this hook runs, so the server only holds asks while the user is away; at the laptop it
+// answers 204 at once and Codex's native prompt shows (see src/routes/asks.js).
 // FAILS OPEN: any problem (server down, bad payload, timeout) prints nothing and exits 0, so Codex shows its normal UI.
 'use strict';
 const path = require('path');

@@ -3,7 +3,8 @@
 //   ask_question -> phone answer comes back as {decision:'deny', reason:'A1: <label>...'} (Antigravity's own answer format);
 //                   hooks can't inject a tool result, so the model reads the answers from the reason.
 //   run_command  -> phone Yes = 'auto_approve' (still honors explicit user deny rules), No = 'deny'.
-// Antigravity has no permission event, so every run_command waits here for the phone (up to QUESTION_PHONE_WAIT_S).
+// Antigravity has no permission event, so every run_command waits here for the phone (up to QUESTION_PHONE_WAIT_S)
+// while the user is away; at the laptop the server answers 204 at once so Antigravity's own prompt shows.
 // FAILS OPEN: any problem prints {decision:'allow'}, which defers to Antigravity's normal policy and laptop prompt.
 'use strict';
 const path = require('path');
