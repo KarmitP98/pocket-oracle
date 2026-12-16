@@ -23,6 +23,7 @@ function listFiles(dir, urlPrefix, out) {
 
 const FILES = listFiles(PUBLIC_DIR, '/', new Map()); // url path -> absolute file
 FILES.set('/', path.join(PUBLIC_DIR, 'index.html'));
+FILES.set('/dashboard', path.join(PUBLIC_DIR, 'dashboard.html'));
 
 // Handles a GET for a static path; returns false when the path is not a public file.
 function serveStatic(p, res) {

@@ -1,0 +1,312 @@
+# Pocket Oracle - Laptop dashboard (landscape wall display, core cards only).
+# Register in Home Assistant configuration.yaml, then restart HA:
+#
+# lovelace:
+#   dashboards:
+#     laptop-dashboard:
+#       mode: yaml
+#       filename: dashboards/laptop.yaml
+#       title: Laptop
+#       icon: mdi:laptop
+#       show_in_sidebar: true
+#
+title: Laptop
+views:
+  - title: Laptop
+    path: laptop
+    panel: true
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: conditional
+            conditions:
+              - condition: numeric_state
+                entity: sensor.pocket_oracle_asks_pending
+                above: 0
+            card:
+              type: vertical-stack
+              cards:
+                - type: markdown
+                  content: >-
+                    # Asks waiting: {{ states('sensor.pocket_oracle_asks_pending') }}
+
+                    Answer on the laptop or the phone.
+                - type: tile
+                  entity: sensor.pocket_oracle_asks_pending
+                  name: Pending asks
+                  icon: mdi:comment-question
+          - type: horizontal-stack
+            cards:
+            - type: vertical-stack
+              cards:
+                - type: markdown
+                  content: '## Claude'
+                - type: horizontal-stack
+                  cards:
+                    - type: gauge
+                      entity: sensor.pocket_oracle_claude_5h
+                      name: 5h
+                      min: 0
+                      max: 100
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                    - type: gauge
+                      entity: sensor.pocket_oracle_claude_7d
+                      name: 7d
+                      min: 0
+                      max: 100
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                - type: entities
+                  entities:
+                    - entity: sensor.pocket_oracle_claude_state
+                      name: State
+                    - entity: sensor.pocket_oracle_claude_5h_reset
+                      name: 5h resets
+                    - entity: sensor.pocket_oracle_claude_7d_reset
+                      name: 7d resets
+                    - entity: sensor.pocket_oracle_claude_5h_eta
+                      name: 5h ETA
+                    - entity: sensor.pocket_oracle_claude_7d_eta
+                      name: 7d ETA
+                    - entity: binary_sensor.pocket_oracle_claude_stale
+                      name: Stale
+            - type: vertical-stack
+              cards:
+                - type: markdown
+                  content: '## Codex'
+                - type: horizontal-stack
+                  cards:
+                    - type: gauge
+                      entity: sensor.pocket_oracle_codex_5h
+                      name: 5h
+                      min: 0
+                      max: 100
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                    - type: gauge
+                      entity: sensor.pocket_oracle_codex_7d
+                      name: 7d
+                      min: 0
+                      max: 100
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                - type: entities
+                  entities:
+                    - entity: sensor.pocket_oracle_codex_state
+                      name: State
+                    - entity: sensor.pocket_oracle_codex_5h_reset
+                      name: 5h resets
+                    - entity: sensor.pocket_oracle_codex_7d_reset
+                      name: 7d resets
+                    - entity: sensor.pocket_oracle_codex_5h_eta
+                      name: 5h ETA
+                    - entity: sensor.pocket_oracle_codex_7d_eta
+                      name: 7d ETA
+                    - entity: binary_sensor.pocket_oracle_codex_stale
+                      name: Stale
+            - type: vertical-stack
+              cards:
+                - type: markdown
+                  content: '## Antigravity'
+                - type: horizontal-stack
+                  cards:
+                    - type: gauge
+                      entity: sensor.pocket_oracle_antigravity_5h
+                      name: 5h
+                      min: 0
+                      max: 100
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                    - type: gauge
+                      entity: sensor.pocket_oracle_antigravity_7d
+                      name: 7d
+                      min: 0
+                      max: 100
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                - type: entities
+                  entities:
+                    - entity: sensor.pocket_oracle_antigravity_state
+                      name: State
+                    - entity: sensor.pocket_oracle_antigravity_5h_reset
+                      name: 5h resets
+                    - entity: sensor.pocket_oracle_antigravity_7d_reset
+                      name: 7d resets
+                    - entity: sensor.pocket_oracle_antigravity_5h_eta
+                      name: 5h ETA
+                    - entity: sensor.pocket_oracle_antigravity_7d_eta
+                      name: 7d ETA
+                    - entity: binary_sensor.pocket_oracle_antigravity_stale
+                      name: Stale
+            - type: vertical-stack
+              cards:
+                - type: markdown
+                  content: '## Laptop'
+                - type: horizontal-stack
+                  cards:
+                    - type: gauge
+                      entity: sensor.pocket_oracle_cpu
+                      name: CPU
+                      min: 0
+                      max: 100
+                      unit: '%'
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                    - type: gauge
+                      entity: sensor.pocket_oracle_memory_used
+                      name: Memory
+                      min: 0
+                      max: 100
+                      unit: '%'
+                      severity:
+                        green: 0
+                        yellow: 60
+                        red: 85
+                    - type: gauge
+                      entity: sensor.pocket_oracle_battery
+                      name: Battery
+                      min: 0
+                      max: 100
+                      unit: '%'
+                - type: grid
+                  columns: 2
+                  square: false
+                  cards:
+                    - type: tile
+                      entity: binary_sensor.pocket_oracle_charging
+                      name: Charging
+                    - type: tile
+                      entity: sensor.pocket_oracle_uptime
+                      name: Uptime
+                    - type: tile
+                      entity: sensor.pocket_oracle_idle
+                      name: Idle
+                    - type: tile
+                      entity: binary_sensor.pocket_oracle_locked
+                      name: Locked
+                - type: history-graph
+                  hours_to_show: 24
+                  entities:
+                    - entity: sensor.pocket_oracle_cpu
+                      name: CPU
+                    - entity: sensor.pocket_oracle_memory_used
+                      name: Memory
+                    - entity: sensor.pocket_oracle_claude_5h
+                      name: Claude 5h
+            - type: vertical-stack
+              cards:
+                - type: markdown
+                  content: '## Now and Dev'
+                - type: markdown
+                  content: >-
+                    {% set bad = ['unavailable', 'unknown', 'none', ''] %}
+                    {% set t = states('sensor.pocket_oracle_media_title') %}
+                    {% set a = states('sensor.pocket_oracle_media_artist') %}
+                    {% set s = states('sensor.pocket_oracle_media_status') %}
+                    {% if t in bad %}
+                    **Nothing playing**
+                    {% else %}
+                    **{{ t }}**{% if a not in bad %} - {{ a }}{% endif %}{% if s not in bad %} ({{ s }}){% endif %}
+                    {% endif %}
+                - type: grid
+                  columns: 4
+                  square: false
+                  cards:
+                    - type: tile
+                      entity: sensor.pocket_oracle_volume
+                      name: Volume
+                    - type: tile
+                      entity: binary_sensor.pocket_oracle_muted
+                      name: Muted
+                    - type: tile
+                      entity: binary_sensor.pocket_oracle_mic_active
+                      name: Mic
+                    - type: tile
+                      entity: sensor.pocket_oracle_active_app
+                      name: App
+                - type: grid
+                  columns: 3
+                  square: false
+                  cards:
+                    - type: button
+                      name: Vol -
+                      icon: mdi:volume-minus
+                      show_state: false
+                      tap_action:
+                        action: perform-action
+                        perform_action: script.turn_on
+                        target:
+                          entity_id: script.pocket_oracle_volume_down
+                    - type: button
+                      name: Mute
+                      icon: mdi:volume-mute
+                      show_state: false
+                      tap_action:
+                        action: perform-action
+                        perform_action: script.turn_on
+                        target:
+                          entity_id: script.pocket_oracle_mute
+                    - type: button
+                      name: Vol +
+                      icon: mdi:volume-plus
+                      show_state: false
+                      tap_action:
+                        action: perform-action
+                        perform_action: script.turn_on
+                        target:
+                          entity_id: script.pocket_oracle_volume_up
+                    - type: button
+                      name: Prev
+                      icon: mdi:skip-previous
+                      show_state: false
+                      tap_action:
+                        action: perform-action
+                        perform_action: script.turn_on
+                        target:
+                          entity_id: script.pocket_oracle_media_prev
+                    - type: button
+                      name: Play/Pause
+                      icon: mdi:play-pause
+                      show_state: false
+                      tap_action:
+                        action: perform-action
+                        perform_action: script.turn_on
+                        target:
+                          entity_id: script.pocket_oracle_media_play_pause
+                    - type: button
+                      name: Next
+                      icon: mdi:skip-next
+                      show_state: false
+                      tap_action:
+                        action: perform-action
+                        perform_action: script.turn_on
+                        target:
+                          entity_id: script.pocket_oracle_media_next
+                - type: entities
+                  title: Git
+                  entities:
+                    - entity: sensor.pocket_oracle_git_branch
+                      name: Branch
+                    - entity: binary_sensor.pocket_oracle_git_dirty
+                      name: Dirty
+                    - entity: sensor.pocket_oracle_git_ahead
+                      name: Ahead
+                    - entity: sensor.pocket_oracle_git_behind
+                      name: Behind
+                    - entity: sensor.pocket_oracle_commit_step
+                      name: Commit step

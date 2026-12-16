@@ -45,7 +45,7 @@ same as a failing build.
 ## Commands
 
 - Run server alone (laptop only, auto-restarts on source changes): `npm start` then open <http://localhost:8080>
-- Full launch + phone link: `powershell -ExecutionPolicy Bypass -File start.ps1`
+- Full launch + phone link: `powershell -ExecutionPolicy Bypass -File start.ps1` (add `-Lan` to also serve the local network)
 - Run launcher at sign-in: `powershell -ExecutionPolicy Bypass -File installers\install-autostart.ps1` (per-user logon Scheduled Task "Pocket Oracle", hidden, no admin; `-Uninstall` removes it)
 - Preview UI with fake data, no server: open `public/index.html?demo=1&mode=dev` (or `media` / `idle`, plus `&provider=antigravity`)
 
@@ -53,6 +53,8 @@ No build, no lint, no test suite. Verify changes by eye in demo mode, or against
 a live `node server.js`.
 
 ## Architecture
+
+`ha/` holds optional Home Assistant YAML (rest sensors, controls, Laptop wall dashboard); see ha/README.md.
 
 Three processes, data flows one direction toward the phone:
 
@@ -64,12 +66,13 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 ```
 
 - **server.js** — entry point only; calls `src/app.js`. Zero-dep Node HTTP server (run with Node watch mode via `npm start` or `start.ps1`),
-  binds `127.0.0.1` only. Polls the usage APIs, serves `public/` and JSON endpoints.
+  binds `127.0.0.1` by default (`LAN=1` / `HOST` opts in to the local network, see `docs/API.md`). Polls the usage APIs, serves `public/` and JSON endpoints.
   State lives in the module that owns it (module-level objects, read by others via
   getters), not a store. `src/` layout, one job per file:
-  - `config.js` (env + paths), `app.js` (listen + loops), `router.js` (route table,
-    `X-Panel` gate, 405/404), `http-util.js`, `eta.js`, `transcripts.js` (shared JSONL tail/walk)
-  - `routes/` — `actions`, `asks`, `antigravity`, `status` (GET JSON), `static`
+  - `config.js` (env + paths), `app.js` (listen + loops), `router.js` (route table, `/api/v1` prefix +
+    discovery, auth seam, `local`/`X-Panel` gates, CORS, 405/404), `auth.js` (`authorize()`; only `AUTH_MODE=none` today),
+    `events.js` (SSE hub: topics, dedupe, keepalive), `http-util.js`, `eta.js`, `transcripts.js` (shared JSONL tail/walk)
+  - `routes/` — `actions`, `asks`, `antigravity`, `claude`, `status` (GET JSON + topic registration), `stream` (`/stream`), `static`
     (fixed allowlist of `public/` files, built at startup; no path joining of request input)
   - `providers/` — `claude` (OAuth usage poll), `codex` + `codex-client` (App Server),
     `antigravity` (agy poll + hook ingestion)
@@ -102,7 +105,9 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 - `GET /data` — legacy top-level Claude fields plus separate usage snapshots in `providers: { claude, codex, antigravity }`
 - `GET /data?provider=codex` — Codex quota windows, details, ETA, state, stale flag
 - `GET /context` — foreground app, `windowTitle`, `devProvider`, `recentProvider`, locked, idle, media, vol, `mic`, `micMuted`, `devices`, git (`git` + `gitByProvider`), `commit`, `ask`, `askWaiting`
-- `GET /context-events` — Server-Sent Events stream pushing `/context` snapshots
+- `GET /api/v1` — discovery: route table (`panel`/`local` flags) and stream topics. Every route below is also served under `/api/v1`
+- `GET /api/v1/stream?topics=context,usage,asks,laptop` — named-event SSE stream for any client (full API: `docs/API.md`)
+- `GET /context-events` — the phone's original SSE stream (unnamed `data:` `/context` snapshots)
 - `GET /skills` — installed skills per AI provider (`antigravity`, `codex`, `claude`)
 - `GET /laptop` — CPU / mem / uptime / battery (on demand)
 - `POST /open-taskmgr`, `POST /volume`, `POST /media`, `POST /seek`, `POST /device`, `POST /relogin` — actions
@@ -148,6 +153,10 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
     Shared plumbing lives in `hooks/ask-client.js`. Neither AI lets a hook inject a tool
     result, so a phone ANSWER to a question is returned as a PreToolUse DENY whose reason
     carries the user's choices (the model reads it in place of the tool result).
+    Unlike Claude Code, both HIDE their own laptop prompt while a hook runs, so `src/routes/asks.js`
+    only holds their asks while the user is AWAY (locked, or idle >= 120s, the phone's Idle rule).
+    At the laptop it answers 204 at once and the native CLI/IDE prompt shows; held asks are
+    released (204) the moment the user comes back. Unknown state (helper down) holds as before.
     - Codex (`hooks/codex-ask-hook.js`, `node installers/install-codex-ask-hook.js` into
       `~/.codex/hooks.json`; run `/hooks` in Codex once to trust them): `pre`/`post` on
       `request_user_input`, `perm` on PermissionRequest. Codex accepts only allow/deny
@@ -201,8 +210,12 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 - **Keep zero npm dependencies.** Node stdlib only.
 - **Windows-only by design** — foreground app, idle, media, volume, battery all
   use Windows APIs via PowerShell. Don't assume cross-platform.
-- **Security model is deliberate, preserve it:** server binds loopback only
-  (phone reaches it via `adb reverse`); POST actions are a fixed whitelist
+- **Security model is deliberate, preserve it:** server binds loopback by default
+  (phone reaches it via `adb reverse`). LAN mode (`LAN=1`, `start.ps1 -Lan`) is opt-in and currently has NO auth
+  (`AUTH_MODE=none`): LAN devices can read everything and call every non-`local` POST, including `/answer` and
+  `/decide`. Auth goes in `src/auth.js` only (one `authorize()` call per request in the router). Hook ingestion
+  routes (`/question`, `/permission`, `/question-clear`, `/claude-status`, `/agy-status`, `/agy-activity`) are
+  flagged `local: true` and refuse non-loopback callers in every mode. POST actions are a fixed whitelist
   (taskmgr, media keys, seek, volume 0-100/up/down/mute, audio device mute/select) each gated on an `X-Panel: 1`
   header so other browser sites can't trigger them; volume/media/device inputs are
   strictly validated server-side. `/relogin` runs a fixed `claude auth login`
@@ -220,4 +233,5 @@ phone Chrome  --USB adb reverse-->  server.js (127.0.0.1:8080)  -->  api.anthrop
 ## Configuration
 
 Env vars: `PORT` (8080), `POLL_MS` (120000), `CODEX_EXE` (`codex.exe`), `CLAUDE_DIR` (`~/.claude`), `CODEX_DIR` (`~/.codex`), `AGENTS_DIR` (`~/.agents`), `AGY_BIN` (`agy`), `GEMINI_DIR` (`~/.gemini`),
-`USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file).
+`USAGE_API_URL` (stub for testing), `CLAUDE_CODE_OAUTH_TOKEN` (overrides creds file),
+`HOST` (`127.0.0.1`; `LAN=1` means `0.0.0.0`), `AUTH_MODE` (`none`), `CORS_ORIGIN` (`*` in LAN mode, off on loopback).

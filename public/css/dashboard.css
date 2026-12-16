@@ -1,0 +1,61 @@
+/* Laptop dashboard (landscape, read-only, one page). Scoped to body.dash. Linked after base/header/usage.
+   Landscape: 1vmin = 1% of viewport HEIGHT. Tokens only from DESIGN_GUIDE.md. */
+body.dash [hidden]{display:none!important}
+#dash{height:100%;display:grid;grid-template-rows:auto minmax(0,1.25fr) minmax(0,1fr);gap:2vmin;padding:2vmin 2.4vmin;min-height:0}
+.dtop{display:flex;flex-direction:column;gap:1.6vmin;min-width:0}
+.dbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8vmin 3vmin;padding:1.6vmin 3vmin;min-width:0}
+.dtitle{font-size:2.6vmin;font-weight:800;letter-spacing:.3vmin;text-transform:uppercase;white-space:nowrap}
+.dtitle small{font-size:1.6vmin;font-weight:700;color:#8c897e;margin-left:1.2vmin;letter-spacing:.3vmin}
+.dclockbox{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 2vmin;min-width:0}
+.dclk{white-space:nowrap}
+.dclk{font-size:5vmin;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.dclk .ap{font-size:1.8vmin;color:#b3b0a4;margin-left:.8vmin}
+.ddate{font-size:2vmin;color:#8c897e}
+.dstat{display:flex;flex-direction:column;align-items:flex-end;gap:.4vmin;min-width:0;text-align:right}
+.dconn{font-size:1.6vmin;color:#8c897e;white-space:nowrap}
+.dconn.bad{color:#ff6b6b}.dconn.stale{color:#f5b942}
+.dapp{font-size:1.8vmin;color:#8c897e;overflow-wrap:anywhere;max-width:100%}
+.dapp b{color:#ece9df;font-weight:700;margin-right:1.2vmin}
+.dask{display:flex;align-items:center;gap:2vmin;padding:1.4vmin 3vmin;border-color:#ff5d5d;min-width:0}
+.dasklbl{font-size:1.6vmin;font-weight:700;letter-spacing:.3vmin;text-transform:uppercase;color:var(--c1);white-space:nowrap}
+.dasktxt{flex:1;min-width:0;font-size:2vmin;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dusage,.dlow{display:grid;gap:2vmin;min-height:0;min-width:0}
+.dusage{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dlow{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.8fr) minmax(0,1.4fr)}
+.dcard{border-radius:3vmin;padding:1.8vmin 2.2vmin;display:flex;flex-direction:column;justify-content:space-between;gap:1.2vmin;min-width:0;min-height:0;overflow:hidden}
+.ucard.on{border-color:#6fd0ff}
+.dhd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6vmin 1.2vmin}
+.dhd b{white-space:nowrap;font-size:1.6vmin;letter-spacing:.3vmin;text-transform:uppercase;font-weight:700;color:#b3b0a4}
+.chip{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.2;border:1px solid #34343f;border-radius:99px;padding:.3vmin 1.2vmin;font-size:1.4vmin;font-weight:700;color:#8c897e}
+.chip:empty{display:none}
+.chip.warn{color:#f5b942}.chip.bad{color:#ff6b6b}
+.dpair{flex:1;min-height:0;display:flex;justify-content:space-evenly;align-items:center;gap:1.6vmin}
+.dm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:.8vmin;text-align:center}
+.dm .ringHost{width:min(100%,26vmin)}
+.dm .rn .num{font-size:5.6vmin}
+.dlbl{font-size:1.4vmin;letter-spacing:.25vmin;text-transform:uppercase;font-weight:700;color:#b3b0a4}
+.dsub{font-size:1.7vmin;color:#8c897e;line-height:1.2;overflow-wrap:anywhere;max-width:100%;min-height:2vmin}
+.dsub.eta{color:#f5b942;font-weight:700}
+.dsub.bad{color:#ff6b6b;font-weight:700}
+.dnum{font-size:7.4vmin;margin:auto 0}
+.dtime{font-size:3.6vmin}
+.dlow .track{height:1.4vmin}
+.dmtitle{font-size:2.8vmin;font-weight:800;line-height:1.15;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.dchips{display:flex;flex-wrap:wrap;gap:1vmin}
+/* Squarer windows (about 768x824): stack the lower row 3+2, bump small text, shrink rings to fit. Same tokens, no new units. */
+@media (max-aspect-ratio:4/3){
+  #dash{grid-template-rows:auto minmax(0,1fr) minmax(0,1.9fr)}
+  .dlow{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+  .dlow .lap,.dlow .cpu,.dlow .mem{grid-column:span 2}
+  #dMedia,#dDev{grid-column:span 3}
+  .dcard{padding:1.4vmin 1.6vmin;gap:.8vmin}
+  .dm .ringHost{width:min(100%,15vmin)}
+  .dm .rn .num{font-size:3.2vmin}
+  .dsub{font-size:1.9vmin}
+  .chip{font-size:1.7vmin}
+  .dlbl{font-size:1.6vmin}
+  .dhd b{font-size:1.7vmin}
+  .dnum{font-size:6vmin}
+  .dtime{font-size:3.2vmin}
+  .dmtitle{font-size:2.6vmin}
+}

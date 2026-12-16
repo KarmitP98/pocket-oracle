@@ -1,0 +1,75 @@
+# Pocket Oracle -> Home Assistant controls (volume and media keys).
+# Secrets (see ha/secrets.example.yaml): pocket_oracle_volume_url, pocket_oracle_media_url.
+# Both endpoints require the X-Panel: 1 header and return 204 on success.
+# Scripts: script.pocket_oracle_volume_up, _volume_down, _mute,
+#          _media_play_pause, _media_next, _media_prev.
+
+rest_command:
+  pocket_oracle_volume_up:
+    url: !secret pocket_oracle_volume_url
+    method: POST
+    headers:
+      X-Panel: '1'
+      Content-Type: application/json
+    payload: '{"action":"up"}'
+  pocket_oracle_volume_down:
+    url: !secret pocket_oracle_volume_url
+    method: POST
+    headers:
+      X-Panel: '1'
+      Content-Type: application/json
+    payload: '{"action":"down"}'
+  pocket_oracle_mute:
+    url: !secret pocket_oracle_volume_url
+    method: POST
+    headers:
+      X-Panel: '1'
+      Content-Type: application/json
+    payload: '{"action":"mute"}'
+  pocket_oracle_media_play_pause:
+    url: !secret pocket_oracle_media_url
+    method: POST
+    headers:
+      X-Panel: '1'
+      Content-Type: application/json
+    payload: '{"action":"playpause"}'
+  pocket_oracle_media_next:
+    url: !secret pocket_oracle_media_url
+    method: POST
+    headers:
+      X-Panel: '1'
+      Content-Type: application/json
+    payload: '{"action":"next"}'
+  pocket_oracle_media_prev:
+    url: !secret pocket_oracle_media_url
+    method: POST
+    headers:
+      X-Panel: '1'
+      Content-Type: application/json
+    payload: '{"action":"prev"}'
+
+script:
+  pocket_oracle_volume_up:
+    alias: "Pocket Oracle Volume Up"
+    sequence:
+      - action: rest_command.pocket_oracle_volume_up
+  pocket_oracle_volume_down:
+    alias: "Pocket Oracle Volume Down"
+    sequence:
+      - action: rest_command.pocket_oracle_volume_down
+  pocket_oracle_mute:
+    alias: "Pocket Oracle Mute"
+    sequence:
+      - action: rest_command.pocket_oracle_mute
+  pocket_oracle_media_play_pause:
+    alias: "Pocket Oracle Play/Pause"
+    sequence:
+      - action: rest_command.pocket_oracle_media_play_pause
+  pocket_oracle_media_next:
+    alias: "Pocket Oracle Next Track"
+    sequence:
+      - action: rest_command.pocket_oracle_media_next
+  pocket_oracle_media_prev:
+    alias: "Pocket Oracle Previous Track"
+    sequence:
+      - action: rest_command.pocket_oracle_media_prev

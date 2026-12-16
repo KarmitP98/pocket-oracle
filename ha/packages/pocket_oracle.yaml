@@ -1,0 +1,418 @@
+# Pocket Oracle -> Home Assistant package (read-only sensors).
+# Enable packages in configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named ha/packages   # or copy this folder into /config/packages
+# Secrets (see ha/secrets.example.yaml): pocket_oracle_data_url,
+#   pocket_oracle_context_url, pocket_oracle_laptop_url.
+#
+# Entities:
+#   For each provider p in claude, codex, antigravity:
+#     sensor.pocket_oracle_{p}_5h, _7d          (% used)
+#     sensor.pocket_oracle_{p}_5h_reset, _7d_reset  (timestamp)
+#     sensor.pocket_oracle_{p}_5h_eta, _7d_eta  (minutes to limit; only when status "hit")
+#     sensor.pocket_oracle_{p}_state            (ok|relogin|error|nodata|loading)
+#     binary_sensor.pocket_oracle_{p}_stale
+#   sensor.pocket_oracle_cpu, _memory_used, _battery, _uptime (hours)
+#   binary_sensor.pocket_oracle_charging
+#   sensor.pocket_oracle_active_app, _idle (s)
+#   binary_sensor.pocket_oracle_locked
+#   sensor.pocket_oracle_media_title, _media_artist, _media_status
+#   sensor.pocket_oracle_volume (%), binary_sensor.pocket_oracle_muted
+#   binary_sensor.pocket_oracle_mic_active
+#   sensor.pocket_oracle_git_branch, _git_ahead, _git_behind
+#   binary_sensor.pocket_oracle_git_dirty (attribute: count)
+#   sensor.pocket_oracle_asks_pending, sensor.pocket_oracle_commit_step
+#
+# Unavailable (never an error) whenever the server omits or nulls a value.
+# Idle, locked and mic are also unavailable while the laptop helper is stale (helper:false).
+# The active window title is deliberately NOT exposed.
+#
+# Suggested recorder exclusion (the active app name changes often and is
+# personal; keep it out of long-term history), in configuration.yaml:
+#   recorder:
+#     exclude:
+#       entities:
+#         - sensor.pocket_oracle_active_app
+
+rest:
+  - resource: !secret pocket_oracle_data_url
+    scan_interval: 60
+    sensor:
+      - name: "Pocket Oracle Claude 5h"
+        unique_id: pocket_oracle_claude_5h
+        value_template: >-
+          {{ value_json.providers.claude.fiveHour | float(0) | round(1) }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.fiveHour is defined and value_json.providers.claude.fiveHour is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Claude 7d"
+        unique_id: pocket_oracle_claude_7d
+        value_template: >-
+          {{ value_json.providers.claude.sevenDay | float(0) | round(1) }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.sevenDay is defined and value_json.providers.claude.sevenDay is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Claude 5h reset"
+        unique_id: pocket_oracle_claude_5h_reset
+        value_template: >-
+          {{ value_json.providers.claude.resets.fiveHour }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.resets is defined and value_json.providers.claude.resets.fiveHour is defined and value_json.providers.claude.resets.fiveHour is not none }}
+        device_class: timestamp
+
+      - name: "Pocket Oracle Claude 7d reset"
+        unique_id: pocket_oracle_claude_7d_reset
+        value_template: >-
+          {{ value_json.providers.claude.resets.sevenDay }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.resets is defined and value_json.providers.claude.resets.sevenDay is defined and value_json.providers.claude.resets.sevenDay is not none }}
+        device_class: timestamp
+
+      - name: "Pocket Oracle Claude 5h ETA"
+        unique_id: pocket_oracle_claude_5h_eta
+        value_template: >-
+          {{ (value_json.providers.claude.eta.fiveHour.ms / 60000) | round(0) | int }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.eta is defined and value_json.providers.claude.eta.fiveHour is defined and value_json.providers.claude.eta.fiveHour is not none and value_json.providers.claude.eta.fiveHour.ms is defined and value_json.providers.claude.eta.fiveHour.ms is not none }}
+        unit_of_measurement: min
+        device_class: duration
+        json_attributes_path: "$.providers.claude.eta.fiveHour"
+        json_attributes: [status]
+
+      - name: "Pocket Oracle Claude 7d ETA"
+        unique_id: pocket_oracle_claude_7d_eta
+        value_template: >-
+          {{ (value_json.providers.claude.eta.sevenDay.ms / 60000) | round(0) | int }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.eta is defined and value_json.providers.claude.eta.sevenDay is defined and value_json.providers.claude.eta.sevenDay is not none and value_json.providers.claude.eta.sevenDay.ms is defined and value_json.providers.claude.eta.sevenDay.ms is not none }}
+        unit_of_measurement: min
+        device_class: duration
+        json_attributes_path: "$.providers.claude.eta.sevenDay"
+        json_attributes: [status]
+
+      - name: "Pocket Oracle Claude state"
+        unique_id: pocket_oracle_claude_state
+        value_template: >-
+          {{ value_json.providers.claude.state }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none and value_json.providers.claude.state is defined and value_json.providers.claude.state is not none }}
+
+      - name: "Pocket Oracle Codex 5h"
+        unique_id: pocket_oracle_codex_5h
+        value_template: >-
+          {{ value_json.providers.codex.fiveHour | float(0) | round(1) }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.fiveHour is defined and value_json.providers.codex.fiveHour is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Codex 7d"
+        unique_id: pocket_oracle_codex_7d
+        value_template: >-
+          {{ value_json.providers.codex.sevenDay | float(0) | round(1) }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.sevenDay is defined and value_json.providers.codex.sevenDay is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Codex 5h reset"
+        unique_id: pocket_oracle_codex_5h_reset
+        value_template: >-
+          {{ value_json.providers.codex.resets.fiveHour }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.resets is defined and value_json.providers.codex.resets.fiveHour is defined and value_json.providers.codex.resets.fiveHour is not none }}
+        device_class: timestamp
+
+      - name: "Pocket Oracle Codex 7d reset"
+        unique_id: pocket_oracle_codex_7d_reset
+        value_template: >-
+          {{ value_json.providers.codex.resets.sevenDay }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.resets is defined and value_json.providers.codex.resets.sevenDay is defined and value_json.providers.codex.resets.sevenDay is not none }}
+        device_class: timestamp
+
+      - name: "Pocket Oracle Codex 5h ETA"
+        unique_id: pocket_oracle_codex_5h_eta
+        value_template: >-
+          {{ (value_json.providers.codex.eta.fiveHour.ms / 60000) | round(0) | int }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.eta is defined and value_json.providers.codex.eta.fiveHour is defined and value_json.providers.codex.eta.fiveHour is not none and value_json.providers.codex.eta.fiveHour.ms is defined and value_json.providers.codex.eta.fiveHour.ms is not none }}
+        unit_of_measurement: min
+        device_class: duration
+        json_attributes_path: "$.providers.codex.eta.fiveHour"
+        json_attributes: [status]
+
+      - name: "Pocket Oracle Codex 7d ETA"
+        unique_id: pocket_oracle_codex_7d_eta
+        value_template: >-
+          {{ (value_json.providers.codex.eta.sevenDay.ms / 60000) | round(0) | int }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.eta is defined and value_json.providers.codex.eta.sevenDay is defined and value_json.providers.codex.eta.sevenDay is not none and value_json.providers.codex.eta.sevenDay.ms is defined and value_json.providers.codex.eta.sevenDay.ms is not none }}
+        unit_of_measurement: min
+        device_class: duration
+        json_attributes_path: "$.providers.codex.eta.sevenDay"
+        json_attributes: [status]
+
+      - name: "Pocket Oracle Codex state"
+        unique_id: pocket_oracle_codex_state
+        value_template: >-
+          {{ value_json.providers.codex.state }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none and value_json.providers.codex.state is defined and value_json.providers.codex.state is not none }}
+
+      - name: "Pocket Oracle Antigravity 5h"
+        unique_id: pocket_oracle_antigravity_5h
+        value_template: >-
+          {{ value_json.providers.antigravity.fiveHour | float(0) | round(1) }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.fiveHour is defined and value_json.providers.antigravity.fiveHour is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Antigravity 7d"
+        unique_id: pocket_oracle_antigravity_7d
+        value_template: >-
+          {{ value_json.providers.antigravity.sevenDay | float(0) | round(1) }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.sevenDay is defined and value_json.providers.antigravity.sevenDay is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Antigravity 5h reset"
+        unique_id: pocket_oracle_antigravity_5h_reset
+        value_template: >-
+          {{ value_json.providers.antigravity.resets.fiveHour }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.resets is defined and value_json.providers.antigravity.resets.fiveHour is defined and value_json.providers.antigravity.resets.fiveHour is not none }}
+        device_class: timestamp
+
+      - name: "Pocket Oracle Antigravity 7d reset"
+        unique_id: pocket_oracle_antigravity_7d_reset
+        value_template: >-
+          {{ value_json.providers.antigravity.resets.sevenDay }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.resets is defined and value_json.providers.antigravity.resets.sevenDay is defined and value_json.providers.antigravity.resets.sevenDay is not none }}
+        device_class: timestamp
+
+      - name: "Pocket Oracle Antigravity 5h ETA"
+        unique_id: pocket_oracle_antigravity_5h_eta
+        value_template: >-
+          {{ (value_json.providers.antigravity.eta.fiveHour.ms / 60000) | round(0) | int }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.eta is defined and value_json.providers.antigravity.eta.fiveHour is defined and value_json.providers.antigravity.eta.fiveHour is not none and value_json.providers.antigravity.eta.fiveHour.ms is defined and value_json.providers.antigravity.eta.fiveHour.ms is not none }}
+        unit_of_measurement: min
+        device_class: duration
+        json_attributes_path: "$.providers.antigravity.eta.fiveHour"
+        json_attributes: [status]
+
+      - name: "Pocket Oracle Antigravity 7d ETA"
+        unique_id: pocket_oracle_antigravity_7d_eta
+        value_template: >-
+          {{ (value_json.providers.antigravity.eta.sevenDay.ms / 60000) | round(0) | int }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.eta is defined and value_json.providers.antigravity.eta.sevenDay is defined and value_json.providers.antigravity.eta.sevenDay is not none and value_json.providers.antigravity.eta.sevenDay.ms is defined and value_json.providers.antigravity.eta.sevenDay.ms is not none }}
+        unit_of_measurement: min
+        device_class: duration
+        json_attributes_path: "$.providers.antigravity.eta.sevenDay"
+        json_attributes: [status]
+
+      - name: "Pocket Oracle Antigravity state"
+        unique_id: pocket_oracle_antigravity_state
+        value_template: >-
+          {{ value_json.providers.antigravity.state }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none and value_json.providers.antigravity.state is defined and value_json.providers.antigravity.state is not none }}
+
+    binary_sensor:
+      - name: "Pocket Oracle Claude stale"
+        unique_id: pocket_oracle_claude_stale
+        value_template: >-
+          {{ value_json.providers.claude.stale | default(false) | bool(false) }}
+        availability: >-
+          {{ value_json.providers.claude is defined and value_json.providers.claude is not none }}
+
+      - name: "Pocket Oracle Codex stale"
+        unique_id: pocket_oracle_codex_stale
+        value_template: >-
+          {{ value_json.providers.codex.stale | default(false) | bool(false) }}
+        availability: >-
+          {{ value_json.providers.codex is defined and value_json.providers.codex is not none }}
+
+      - name: "Pocket Oracle Antigravity stale"
+        unique_id: pocket_oracle_antigravity_stale
+        value_template: >-
+          {{ value_json.providers.antigravity.stale | default(false) | bool(false) }}
+        availability: >-
+          {{ value_json.providers.antigravity is defined and value_json.providers.antigravity is not none }}
+
+  - resource: !secret pocket_oracle_laptop_url
+    scan_interval: 30
+    sensor:
+      - name: "Pocket Oracle CPU"
+        unique_id: pocket_oracle_cpu
+        value_template: >-
+          {{ value_json.cpu | float(0) | round(0) | int }}
+        availability: >-
+          {{ value_json.cpu is defined and value_json.cpu is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Memory used"
+        unique_id: pocket_oracle_memory_used
+        value_template: >-
+          {{ ((value_json.mem.total - value_json.mem.free) / value_json.mem.total * 100) | round(0) | int }}
+        availability: >-
+          {{ value_json.mem is defined and value_json.mem is not none and value_json.mem.total | default(0) | float(0) > 0 and value_json.mem.free is defined and value_json.mem.free is not none }}
+        unit_of_measurement: "%"
+        state_class: measurement
+
+      - name: "Pocket Oracle Battery"
+        unique_id: pocket_oracle_battery
+        value_template: >-
+          {{ value_json.battery.pct | float(0) | round(0) | int }}
+        availability: >-
+          {{ value_json.battery is defined and value_json.battery is not none and value_json.battery.pct is defined and value_json.battery.pct is not none }}
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+
+      - name: "Pocket Oracle Uptime"
+        unique_id: pocket_oracle_uptime
+        value_template: >-
+          {{ (value_json.uptime / 3600) | round(1) }}
+        availability: >-
+          {{ value_json.uptime is defined and value_json.uptime is not none }}
+        unit_of_measurement: h
+        device_class: duration
+        state_class: measurement
+
+    binary_sensor:
+      - name: "Pocket Oracle Charging"
+        unique_id: pocket_oracle_charging
+        value_template: >-
+          {{ value_json.battery.charging | bool(false) }}
+        availability: >-
+          {{ value_json.battery is defined and value_json.battery is not none and value_json.battery.charging is defined and value_json.battery.charging is not none }}
+        device_class: battery_charging
+
+  - resource: !secret pocket_oracle_context_url
+    scan_interval: 15
+    sensor:
+      - name: "Pocket Oracle Active app"
+        unique_id: pocket_oracle_active_app
+        value_template: >-
+          {{ value_json.app }}
+        availability: >-
+          {{ value_json.app is defined and value_json.app is not none }}
+
+      - name: "Pocket Oracle Idle"
+        unique_id: pocket_oracle_idle
+        value_template: >-
+          {{ value_json.idleSec | float(0) | round(0) | int }}
+        availability: >-
+          {{ value_json.helper | bool(false) and value_json.idleSec is defined and value_json.idleSec is not none }}
+        unit_of_measurement: s
+        device_class: duration
+
+      - name: "Pocket Oracle Media title"
+        unique_id: pocket_oracle_media_title
+        value_template: >-
+          {{ value_json.media.title }}
+        availability: >-
+          {{ value_json.media is defined and value_json.media is not none and value_json.media.title is defined and value_json.media.title is not none and value_json.media.title != '' }}
+
+      - name: "Pocket Oracle Media artist"
+        unique_id: pocket_oracle_media_artist
+        value_template: >-
+          {{ value_json.media.artist }}
+        availability: >-
+          {{ value_json.media is defined and value_json.media is not none and value_json.media.artist is defined and value_json.media.artist is not none and value_json.media.artist != '' }}
+
+      - name: "Pocket Oracle Media status"
+        unique_id: pocket_oracle_media_status
+        value_template: >-
+          {{ value_json.media.status }}
+        availability: >-
+          {{ value_json.media is defined and value_json.media is not none and value_json.media.status is defined and value_json.media.status is not none }}
+
+      - name: "Pocket Oracle Volume"
+        unique_id: pocket_oracle_volume
+        value_template: >-
+          {{ value_json.vol.level | float(0) | round(0) | int }}
+        availability: >-
+          {{ value_json.vol is defined and value_json.vol is not none and value_json.vol.level is defined and value_json.vol.level is not none }}
+        unit_of_measurement: "%"
+
+      - name: "Pocket Oracle Git branch"
+        unique_id: pocket_oracle_git_branch
+        value_template: >-
+          {{ value_json.git.branch }}
+        availability: >-
+          {{ value_json.git is defined and value_json.git is not none and value_json.git.branch is defined and value_json.git.branch is not none }}
+
+      - name: "Pocket Oracle Git ahead"
+        unique_id: pocket_oracle_git_ahead
+        value_template: >-
+          {{ value_json.git.ahead | int(0) }}
+        availability: >-
+          {{ value_json.git is defined and value_json.git is not none and value_json.git.ahead is defined and value_json.git.ahead is not none }}
+        state_class: measurement
+
+      - name: "Pocket Oracle Git behind"
+        unique_id: pocket_oracle_git_behind
+        value_template: >-
+          {{ value_json.git.behind | int(0) }}
+        availability: >-
+          {{ value_json.git is defined and value_json.git is not none and value_json.git.behind is defined and value_json.git.behind is not none }}
+        state_class: measurement
+
+      - name: "Pocket Oracle Asks pending"
+        unique_id: pocket_oracle_asks_pending
+        value_template: >-
+          {{ (1 if value_json.ask else 0) + (value_json.askWaiting | int(0)) }}
+        availability: >-
+          {{ value_json is defined and value_json is not none }}
+        state_class: measurement
+
+      - name: "Pocket Oracle Commit step"
+        unique_id: pocket_oracle_commit_step
+        value_template: >-
+          {{ value_json.commit.step }}
+        availability: >-
+          {{ value_json.commit is defined and value_json.commit is not none and value_json.commit.step is defined and value_json.commit.step is not none }}
+
+    binary_sensor:
+      - name: "Pocket Oracle Locked"
+        unique_id: pocket_oracle_locked
+        value_template: >-
+          {{ value_json.locked | bool(false) }}
+        availability: >-
+          {{ value_json.helper | bool(false) and value_json.locked is defined and value_json.locked is not none }}
+
+      - name: "Pocket Oracle Muted"
+        unique_id: pocket_oracle_muted
+        value_template: >-
+          {{ value_json.vol.muted | bool(false) }}
+        availability: >-
+          {{ value_json.vol is defined and value_json.vol is not none and value_json.vol.muted is defined and value_json.vol.muted is not none }}
+
+      - name: "Pocket Oracle Mic active"
+        unique_id: pocket_oracle_mic_active
+        value_template: >-
+          {{ value_json.mic | bool(false) }}
+        availability: >-
+          {{ value_json.helper | bool(false) and value_json.mic is defined and value_json.mic is not none }}
+        device_class: running
+
+      - name: "Pocket Oracle Git dirty"
+        unique_id: pocket_oracle_git_dirty
+        value_template: >-
+          {{ value_json.git.dirty | int(0) > 0 }}
+        availability: >-
+          {{ value_json.git is defined and value_json.git is not none and value_json.git.dirty is defined and value_json.git.dirty is not none }}
+        json_attributes_path: "$.git"
+        json_attributes: [dirty]

@@ -6,3 +6,5 @@
 mockups/
 node_modules/
 *.log
+
+ha/secrets.yaml

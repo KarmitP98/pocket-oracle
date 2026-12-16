@@ -2,7 +2,8 @@
 #   - server starts first, so the panel works even if adb is missing or hangs
 #   - every adb call has a timeout and unsticks the adb server if it hangs
 #   - when the phone (re)connects: port forward, stay awake, portrait lock, open the page
-param([switch]$Wait)   # kept for compatibility with the startup shortcut; no longer needed
+param([switch]$Wait,   # kept for compatibility with the startup shortcut; no longer needed
+      [switch]$Lan)    # also serve the local network (LAN=1; no auth yet, see docs/API.md)
 $ErrorActionPreference = 'Stop'
 $port = 8080
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -22,6 +23,7 @@ function Invoke-Adb([string[]]$AdbArgs, [int]$TimeoutSec = 15) {
     return $null
 }
 
+if ($Lan) { $env:LAN = '1'; Write-Host 'LAN mode: other devices on this network can reach the panel (no auth). Windows Firewall may ask to allow node.' }
 $watchArgs = @('--watch', '--watch-path=server.js', '--watch-path=src', '--watch-path=public', "`"$dir\server.js`"")
 $srv = Start-Process node -ArgumentList $watchArgs -WorkingDirectory $dir -PassThru -NoNewWindow
 Write-Host "Server running (pid $($srv.Id)). Ctrl+C to stop."

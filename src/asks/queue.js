@@ -3,9 +3,14 @@
 // phone answers, the laptop answers first, or it expires. Oldest first, capped.
 const MAX_AGE_MS = 5 * 60 * 1000; // backstop only: the hook gives up after ~90s itself, this just guarantees a dead hook can never pin the phone
 const MAX = 8;
+const { EventEmitter } = require('events');
+const changes = new EventEmitter(); // 'change' whenever an ask is added or removed
 const pending = []; // { id, kind: 'question'|'permission', since, res, ...payload }
 
-function remove(item) { const i = pending.indexOf(item); if (i >= 0) pending.splice(i, 1); }
+function remove(item) {
+  const i = pending.indexOf(item);
+  if (i >= 0) { pending.splice(i, 1); changes.emit('change'); }
+}
 
 // Queue full or id already queued: caller answers 409.
 const canAccept = (id) => pending.length < MAX && !pending.some((x) => x.id === id);
@@ -13,6 +18,7 @@ const canAccept = (id) => pending.length < MAX && !pending.some((x) => x.id === 
 // Keep the hook's request open. If the hook dies (laptop answered first, or the session ended) drop it from the phone.
 function hold(item, res) {
   pending.push(item);
+  changes.emit('change');
   res.on('close', () => { if (!res.writableEnded) remove(item); });
 }
 
@@ -45,4 +51,4 @@ function head() {
   return { ask: pending.length ? publicAsk(pending[0]) : null, askWaiting: Math.max(0, pending.length - 1) };
 }
 
-module.exports = { canAccept, hold, finish, expire, find, head };
+module.exports = { canAccept, hold, finish, expire, find, head, onChange: (fn) => changes.on('change', fn) };
